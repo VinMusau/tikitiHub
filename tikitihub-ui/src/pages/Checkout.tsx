@@ -12,7 +12,6 @@ import { usePaymentStore } from '../stores/paymentStore';
 export default function Checkout() {
   const navigate = useNavigate();
   const { items, totalPrice } = useCartStore();
-  const clearCart = useCartStore((state) => state.clearCart);
   const { isAuthenticated } = useAuthStore();
   
   const { loading, error, successMessage, initiateMpesaPush, checkoutRequestId } = usePaymentStore();
@@ -97,7 +96,9 @@ export default function Checkout() {
 
     if (paymentMethod !== "mpesa") return;
 
-    if (!targetItem.tier) {
+    // A tier without an id can't be paid for: the server prices the order from the tier id.
+    const tierId = targetItem.tier?.id;
+    if (tierId == null) {
       usePaymentStore.setState({
         error: "Please select a tier for this event before checking out.",
       });
@@ -117,14 +118,14 @@ export default function Checkout() {
 
     const isTriggered = await initiateMpesaPush(
       formattedPhone,
-      targetItem.tier.id,
+      tierId,
       targetItem.quantity,
     );
 
     if (isTriggered) {
       useCartStore
         .getState()
-        .removeItem(targetItem.event.id, targetItem.tier.id);
+        .removeItem(targetItem.event.id, tierId);
     }
   };
 
