@@ -75,8 +75,8 @@ export const useEventStore = create<EventState>((set) => ({
         price: eventData.price,
         imageUrl: eventData.imageUrl,
         totalQuantity: eventData.totalQuantity,
-        remainingQuantity: eventData.totalQuantity,
-        tiers: eventData.tiers
+        // Stock is server-owned: remainingQuantity is never sent, and tier ids are ignored on create.
+        tiers: eventData.tiers?.map(({ name, price, totalQuantity }) => ({ name, price, totalQuantity })),
       });
       set({ loading: false });
     } catch (error) {

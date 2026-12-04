@@ -19,4 +19,14 @@ public interface TicketTierRepository extends JpaRepository<TicketTier, Long> {
     @Query("UPDATE TicketTier t SET t.remainingQuantity = t.remainingQuantity - :qty " +
            "WHERE t.id = :id AND t.remainingQuantity IS NOT NULL AND t.remainingQuantity >= :qty")
     int decrementIfAvailable(@Param("id") Long id, @Param("qty") int qty);
+
+    /**
+     * Atomically changes a tier's capacity by {@code delta}, moving remaining stock by the same amount
+     * so tickets already sold are preserved. Returns 0 (no change) if capacity would drop below sold.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE TicketTier t SET t.totalQuantity = t.totalQuantity + :delta, " +
+           "t.remainingQuantity = t.remainingQuantity + :delta " +
+           "WHERE t.id = :id AND t.remainingQuantity + :delta >= 0")
+    int adjustCapacity(@Param("id") Long id, @Param("delta") int delta);
 }

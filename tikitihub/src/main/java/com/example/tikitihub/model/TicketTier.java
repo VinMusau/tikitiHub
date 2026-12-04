@@ -2,6 +2,8 @@ package com.example.tikitihub.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
+import org.hibernate.annotations.DynamicUpdate;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -15,6 +17,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 
 @Entity
+@DynamicUpdate // only write changed columns, so a save never clobbers stock updated atomically
 @Table(name = "ticket_tiers")
 @Data
 @AllArgsConstructor

@@ -202,7 +202,6 @@ export default function AgentDashboard() {
         name: t.name.trim(),
         price: parseFloat(t.price),
         totalQuantity: parseInt(t.totalQuantity, 10),
-        remainingQuantity: parseInt(t.totalQuantity, 10)
       }));
 
       const finalTotalCapacity = computedTotalCapacity > 0
@@ -218,7 +217,6 @@ export default function AgentDashboard() {
         imageUrl: finalImageUrl,
         price: finalPrice,
         totalQuantity: finalTotalCapacity,
-        remainingQuantity: finalTotalCapacity,
         eventDate: new Date(formData.eventDate).toISOString().split('.')[0],
         tiers: formattedTiers
       });

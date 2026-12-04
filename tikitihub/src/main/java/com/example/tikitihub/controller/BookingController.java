@@ -12,6 +12,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,8 +21,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.tikitihub.dto.BookingResponse;
 import com.example.tikitihub.model.Booking;
+import com.example.tikitihub.model.Ticket;
 import com.example.tikitihub.model.User;
 import com.example.tikitihub.repository.BookingRepository;
+import com.example.tikitihub.repository.TicketRepository;
 import com.example.tikitihub.repository.UserRepository;
 
 import jakarta.validation.Valid;
@@ -29,7 +32,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
+import com.example.tikitihub.exception.ResourceNotFoundException;
 import com.example.tikitihub.exception.UnauthorizedException;
+import com.example.tikitihub.service.EventAccessService;
 
 @RestController
 @RequestMapping("/api/bookings")
@@ -37,10 +42,17 @@ public class BookingController {
 
     private final BookingRepository bookingRepository;
     private final UserRepository userRepository;
+    private final TicketRepository ticketRepository;
+    private final EventAccessService eventAccess;
 
-    public BookingController(BookingRepository bookingRepository, UserRepository userRepository) {
+    public BookingController(BookingRepository bookingRepository,
+                             UserRepository userRepository,
+                             TicketRepository ticketRepository,
+                             EventAccessService eventAccess) {
         this.bookingRepository = bookingRepository;
         this.userRepository = userRepository;
+        this.ticketRepository = ticketRepository;
+        this.eventAccess = eventAccess;
     }
 
     public static class GateScanRequest {
@@ -69,17 +81,21 @@ public class BookingController {
         }
     }
 
+    /**
+     * Gate scan. The scanner must manage the event being scanned for (its organizer or an admin), and the
+     * PURCHASED -> REDEEMED flip is a single conditional UPDATE, so two gates scanning the same QR at the
+     * same moment can't both let it in.
+     */
     @PostMapping("/redeem")
-    public ResponseEntity<?> redeemTicket(@Valid @RequestBody GateScanRequest request) {
-        if (request.getQrRedemptionToken() == null || request.getEventId() == null) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Both qrRedemptionToken and eventId are required"));
-        }
-
-        String token = request.getQrRedemptionToken();
+    @Transactional
+    public ResponseEntity<?> redeemTicket(@Valid @RequestBody GateScanRequest request,
+                                          @AuthenticationPrincipal UserDetails caller) {
         Long eventId = request.getEventId();
+        Ticket event = ticketRepository.findById(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Event " + eventId + " not found"));
+        eventAccess.requireCanManage(event, caller);
 
-        Booking booking = bookingRepository.findByQrRedemptionToken(token).orElse(null);
-
+        Booking booking = bookingRepository.findByQrRedemptionToken(request.getQrRedemptionToken()).orElse(null);
         if (booking == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "INVALID QR CODE"));
         }
@@ -89,14 +105,12 @@ public class BookingController {
                     .body(Map.of("error", "WRONG EVENT GATE! This ticket is registered for a different event."));
         }
 
-        if ("REDEEMED".equals(booking.getStatus())) {
+        if (bookingRepository.markRedeemedIfUnused(booking.getId(), LocalDateTime.now()) == 0) {
+            LocalDateTime scannedAt = bookingRepository.findById(booking.getId())
+                    .map(Booking::getScannedAt).orElse(null);
             return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(Map.of("error", "ALREADY USED! Scanned at " + booking.getScannedAt()));
+                    .body(Map.of("error", "ALREADY USED! Scanned at " + scannedAt));
         }
-
-        booking.setStatus("REDEEMED");
-        booking.setScannedAt(LocalDateTime.now());
-        bookingRepository.save(booking);
 
         return ResponseEntity.ok(Map.of("message", "ACCESS GRANTED! Enjoy the show."));
     }
