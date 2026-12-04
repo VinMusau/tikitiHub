@@ -287,9 +287,9 @@ Authorization: Bearer <jwt>
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| `POST` | `/auth/register` | Public | Create account (unverified) |
-| `POST` | `/auth/login` | Public | Exchange credentials for JWT |
-| `GET` | `/auth/verify?token=` | Public | Activate account from email link |
+| `POST` | `/auth/register` | Public, rate-limited per IP | Create account (unverified). Same `201` reply whether or not the email already exists |
+| `POST` | `/auth/login` | Public, rate-limited per IP and per account | Exchange credentials for JWT. Unknown email and wrong password both return the same `401`; `403` (unverified) only after a correct password; `429` with `Retry-After` when throttled |
+| `GET` | `/auth/verify?token=` | Public | Activate account from email link. Single-use; an unknown or used token returns `400` |
 
 ### Events / Tickets
 
@@ -463,6 +463,8 @@ It can't use a JWT because Safaricom calls it, so instead it requires `MPESA_CAL
 - Change `MPESA_BASE_URL` to `https://api.safaricom.co.ke`.
 - Replace `FRONTEND_URL` and `MPESA_CALLBACK_URL` with real domain names (no ngrok).
 - Serve the backend over HTTPS.
+- Behind a reverse proxy or load balancer, set `server.forward-headers-strategy=native` so rate limits see the real client IP rather than the proxy's.
+- Auth rate limits are in-memory, so they're per instance and reset on restart. Tune them with `app.rate-limit.*` (see `application.properties`). Running several instances needs a shared store such as Redis.
 - Configure a transactional SMTP provider (Postmark, SendGrid, AWS SES).
 - Set up automated MySQL backups and test restoring them.
 - Add uptime monitoring and alert on `ERROR`-level logs from `com.example.tikitihub`.

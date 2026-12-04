@@ -50,7 +50,7 @@ export const Register: React.FC = () => {
         password: formData.password,
       });
 
-      setSuccess('Profile initialized successfully! Redirecting...');
+      setSuccess('Check your email for a verification link, then sign in. Redirecting...');
 
       setTimeout(() => {
           navigate('/login');

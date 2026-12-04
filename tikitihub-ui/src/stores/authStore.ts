@@ -50,14 +50,14 @@ export const useAuthStore = create<AuthState>()(
         set({ user: null, token: null, isAuthenticated: false });
       },
 
+      // Registration never signs the user in: the account must be verified by email first.
       register: async (userData) => {
-        const { data } = await apiClient.post('/auth/register', userData);
-        
-        set({ 
-          user: data.user, 
-          token: data.token, 
-          isAuthenticated: true 
-        });
+        try {
+          await apiClient.post('/auth/register', userData);
+        } catch (error: unknown) {
+          const apiError = (error as { response?: { data?: { error?: string } } }).response?.data?.error;
+          throw new Error(apiError || 'Registration failed. Please try again.', { cause: error });
+        }
       },
     }),
     {

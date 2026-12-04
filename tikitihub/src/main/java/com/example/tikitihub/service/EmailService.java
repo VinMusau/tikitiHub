@@ -46,7 +46,7 @@ public class EmailService {
                 "<p>Please click the button below to confirm your email and activate your pass-buying portal:</p>" +
                 "<a href='%s' style='background:#4f46e5;color:white;padding:10px 20px;text-decoration:none;border-radius:8px;font-weight:bold;display:inline-block;'>Activate Account</a>" +
                 "<p style='color:#71717a;font-size:11px;margin-top:20px;'>If the button doesn't work, copy-paste this link: %s</p>",
-                fullName, activationUrl, activationUrl
+                escapeHtml(fullName), escapeHtml(activationUrl), escapeHtml(activationUrl)
             );
             
             helper.setText(htmlContent, true);

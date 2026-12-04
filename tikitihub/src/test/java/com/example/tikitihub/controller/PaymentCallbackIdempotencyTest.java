@@ -198,10 +198,12 @@ class PaymentCallbackIdempotencyTest {
     }
 
     @Test
-    void unknownCheckoutIdReturns500SoSafaricomRetries() {
+    void unknownCheckoutIdIsAcknowledgedWithoutCreatingAnything() {
+        // Retrying can't make an unknown id known, so a 500 would only cause repeated callbacks.
         ResponseEntity<?> response = fireCallback("ws_CO_DOES_NOT_EXIST", 0);
 
-        assertThat(response.getStatusCode().value()).isEqualTo(500);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(bookingRepo.count()).isZero();
+        assertThat(txRepo.count()).as("no transaction invented for an unknown id").isEqualTo(0);
     }
 }

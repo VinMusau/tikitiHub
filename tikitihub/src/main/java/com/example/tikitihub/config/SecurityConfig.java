@@ -6,7 +6,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AccountExpiredException;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.CredentialsExpiredException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -123,6 +127,23 @@ public class SecurityConfig {
     public AuthenticationProvider authenticationProvider() {
         DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userDetailsService);
         authProvider.setPasswordEncoder(passwordEncoder());
+        // Spring checks "disabled" before the password by default, which tells anyone holding just an
+        // email that the account exists but is unverified. Check status only after the password matches.
+        authProvider.setPreAuthenticationChecks(user -> { });
+        authProvider.setPostAuthenticationChecks(user -> {
+            if (!user.isEnabled()) {
+                throw new DisabledException("Account not verified");
+            }
+            if (!user.isAccountNonLocked()) {
+                throw new LockedException("Account locked");
+            }
+            if (!user.isAccountNonExpired()) {
+                throw new AccountExpiredException("Account expired");
+            }
+            if (!user.isCredentialsNonExpired()) {
+                throw new CredentialsExpiredException("Credentials expired");
+            }
+        });
         return authProvider;
     }
 
