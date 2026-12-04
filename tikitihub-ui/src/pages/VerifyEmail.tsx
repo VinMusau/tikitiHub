@@ -24,7 +24,8 @@ export default function VerifyEmail() {
 
     const verifyToken = async () => {
       try {
-        const response = await apiClient.get(`/auth/verify?token=${token}`);
+        // Pass as a param so the token is URL-encoded rather than spliced into the query string.
+        const response = await apiClient.get('/auth/verify', { params: { token } });
         setStatus('success');
         setMessage(response.data?.message || 'Account activated successfully!');
       } catch (err: any) {

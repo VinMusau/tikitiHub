@@ -175,8 +175,15 @@ public class PaymentController {
             checkoutId = cid;
             int resultCode = stkCallback.path("ResultCode").asInt();
 
-            Transaction transaction = transactionRepository.findByCheckoutRequestID(cid)
-                    .orElseThrow(() -> new ResourceNotFoundException("Transaction not found for CheckoutRequestID: " + cid));
+            Transaction transaction = transactionRepository.findByCheckoutRequestID(cid).orElse(null);
+            if (transaction == null) {
+                // The secret already proved this came via our callback URL, so an unknown id is a bug or a
+                // race with saving the PENDING row — not something a retry can fix. Acknowledge it so
+                // Safaricom stops retrying, and log loudly so a real payment can be reconciled by hand.
+                log.error("M-Pesa callback for unknown CheckoutRequestID={} (ResultCode={}) — reconcile manually if this was a real payment",
+                        cid, resultCode);
+                return ResponseEntity.ok(Map.of("ResultCode", 0, "ResultDesc", "Accepted"));
+            }
 
             // Safaricom retries callbacks. If we've already finalized this transaction, do nothing.
             if (FINAL_STATUSES.contains(transaction.getStatus())) {
