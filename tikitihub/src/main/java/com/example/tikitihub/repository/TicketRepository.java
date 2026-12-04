@@ -23,4 +23,11 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     @Query("UPDATE Ticket t SET t.remainingQuantity = t.remainingQuantity - :qty " +
            "WHERE t.id = :id AND t.remainingQuantity IS NOT NULL AND t.remainingQuantity >= :qty")
     int decrementIfAvailable(@Param("id") Long id, @Param("qty") int qty);
+
+    /** Same contract as {@link TicketTierRepository#adjustCapacity}, for event-level capacity. */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE Ticket t SET t.totalQuantity = t.totalQuantity + :delta, " +
+           "t.remainingQuantity = t.remainingQuantity + :delta " +
+           "WHERE t.id = :id AND t.remainingQuantity + :delta >= 0")
+    int adjustCapacity(@Param("id") Long id, @Param("delta") int delta);
 }

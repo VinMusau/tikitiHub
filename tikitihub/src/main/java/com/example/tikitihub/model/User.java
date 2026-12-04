@@ -1,5 +1,6 @@
 package com.example.tikitihub.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import jakarta.persistence.Column;
@@ -28,6 +29,7 @@ public class User {
     @Column(nullable = false, unique = true)
     private String email;
 
+    @JsonIgnore
     @Column(nullable= false)
     private String password;
 
@@ -39,5 +41,6 @@ public class User {
     private UserRole role = UserRole.ROLE_CUSTOMER;  //Default role
 
     private boolean enabled = false;
+    @JsonIgnore
     private String verificationToken;
 }

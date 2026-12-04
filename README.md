@@ -297,9 +297,9 @@ Authorization: Bearer <jwt>
 | `GET` | `/tickets` | Public | List upcoming events |
 | `GET` | `/tickets/{id}` | Public | Event detail with tiers |
 | `GET` | `/tickets/{id}/tiers` | Public | Tier list for an event |
-| `POST` | `/tickets` | `ROLE_AGENT` | Create event + tiers |
-| `PUT` | `/tickets/{id}` | `ROLE_AGENT` | Update event |
-| `DELETE` | `/tickets/{id}` | `ROLE_AGENT` | Delete event |
+| `POST` | `/tickets` | `ROLE_AGENT` | Create event + tiers (caller becomes organizer; stock set from capacity) |
+| `PUT` | `/tickets/{id}` | Event's organizer or `ROLE_ADMIN` | Update event; tiers with `id` must belong to it, capacity can't go below sold |
+| `DELETE` | `/tickets/{id}` | Event's organizer or `ROLE_ADMIN` | Delete event (only before any sales or pending payments) |
 | `GET` | `/tickets/my-listings` | `ROLE_AGENT` | Own events |
 | `GET` | `/tickets/my-events` | `ROLE_AGENT` | Own events (alias) |
 
@@ -307,7 +307,7 @@ Authorization: Bearer <jwt>
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| `POST` | `/bookings/redeem` | `ROLE_AGENT` | Gate scan |
+| `POST` | `/bookings/redeem` | Event's organizer or `ROLE_ADMIN` | Gate scan (each QR admits once, even under concurrent scans) |
 | `GET` | `/bookings/my-bookings` | Authenticated | Own ticket wallet |
 | `GET` | `/bookings/organizer-sales` | `ROLE_AGENT` | Per-event / per-tier sales metrics |
 
