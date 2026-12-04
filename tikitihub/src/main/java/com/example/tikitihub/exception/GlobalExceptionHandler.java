@@ -2,9 +2,16 @@ package com.example.tikitihub.exception;
 
 import java.time.LocalDateTime;
 import java.util.Map;
+import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -13,6 +20,8 @@ import org.springframework.validation.FieldError;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleNotFound(ResourceNotFoundException ex) {
@@ -52,16 +61,48 @@ public class GlobalExceptionHandler {
         ));
     }
 
+    // Parser messages name internal classes and echo input; the client only needs to know it was malformed.
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, Object>> handleUnreadable(HttpMessageNotReadableException ex) {
+        log.debug("Unreadable request body: {}", ex.getMessage());
+        return build(HttpStatus.BAD_REQUEST, "Malformed request body", "BadRequest");
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Map<String, Object>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        return build(HttpStatus.BAD_REQUEST, "Invalid value for '" + ex.getName() + "'", "BadRequest");
+    }
+
     /**
-     * Catch-all for unexpected server-side failures.
-     * Logs the full stack trace so we can diagnose, but doesn't leak it to the client.
+     * Catch-all. Framework errors that already carry an HTTP status (unknown route, wrong method,
+     * missing parameter, ...) keep it. Anything else is a genuine server failure: the full exception is
+     * logged with a reference id, and the client gets only a generic message plus that reference —
+     * never the exception message, which can contain SQL, table names or user data.
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleUnexpected(Exception ex) {
-        ex.printStackTrace();
-        String msg = ex.getMessage();
-        if (msg == null) msg = ex.getClass().getSimpleName();
-        return build(HttpStatus.INTERNAL_SERVER_ERROR, msg, ex.getClass().getSimpleName());
+        if (ex instanceof ErrorResponse errorResponse) {
+            HttpStatusCode code = errorResponse.getStatusCode();
+            HttpStatus status = HttpStatus.resolve(code.value());
+            String reason = status != null ? status.getReasonPhrase() : "Request failed";
+            log.debug("Request failed with {}: {}", code.value(), ex.getMessage());
+            return ResponseEntity.status(code).body(Map.of(
+                    "timestamp", LocalDateTime.now().toString(),
+                    "status", code.value(),
+                    "error", reason,
+                    "type", "RequestError"
+            ));
+        }
+
+        String reference = UUID.randomUUID().toString();
+        log.error("Unhandled exception [reference={}]", reference, ex);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+                "timestamp", LocalDateTime.now().toString(),
+                "status", 500,
+                "error", "Something went wrong on our side. Please try again.",
+                "type", "InternalError",
+                "reference", reference
+        ));
     }
 
     private ResponseEntity<Map<String, Object>> build(HttpStatus status, String message, String type) {

@@ -192,7 +192,8 @@ CORS_ALLOWED_ORIGINS=http://localhost:*,http://127.0.0.1:*
 # Platform fee (percent, integer)
 PLATFORM_FEE_PERCENT=5
 
-# Local dev profile (verbose logging, show-sql)
+# Local dev profile: verbose logging, show-sql, the embedded ngrok tunnel, and auto-verification
+# of the testdev@/agentoscar@tikitihub.com accounts. Never set this in production.
 SPRING_PROFILES_ACTIVE=dev
 ```
 
@@ -331,6 +332,20 @@ All errors share a common JSON shape:
 }
 ```
 
+Unexpected server errors never include the exception message. They return a generic message and a `reference` id; the full stack trace is logged under the same id:
+
+```json
+{
+  "timestamp": "2026-09-29T10:15:30.123",
+  "status": 500,
+  "error": "Something went wrong on our side. Please try again.",
+  "type": "InternalError",
+  "reference": "3f1c2a9e-5b7d-4e2a-9c1f-8d6b0a4e7f21"
+}
+```
+
+Framework errors keep their real status (`400` malformed body, `404` unknown route, `405` wrong method) rather than becoming `500`.
+
 Validation errors include a per-field map:
 
 ```json
@@ -439,12 +454,12 @@ HS256 with 24-hour expiry. The secret must be at least 32 bytes base64-encoded; 
 
 ### M-Pesa callback
 
-No authentication is required by design because Safaricom must reach it. The callback only acts on known `checkoutRequestID` values and is fully idempotent.
+It can't use a JWT because Safaricom calls it, so instead it requires `MPESA_CALLBACK_SECRET` as the last URL path segment. Every claimed success is also confirmed with Daraja's STK query and amount-checked before a booking is created. It only acts on known `checkoutRequestID` values and is idempotent.
 
 ### Before deploying to production
 
 - Rotate every credential in `.env` one final time.
-- Set `SPRING_PROFILES_ACTIVE=prod` (or leave it unset).
+- Set `SPRING_PROFILES_ACTIVE=prod` (or leave it unset). **Never `dev`**: it turns on ngrok, auto-verifies test accounts and logs SQL bind values.
 - Change `MPESA_BASE_URL` to `https://api.safaricom.co.ke`.
 - Replace `FRONTEND_URL` and `MPESA_CALLBACK_URL` with real domain names (no ngrok).
 - Serve the backend over HTTPS.
