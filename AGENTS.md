@@ -94,7 +94,8 @@ When you add or change an endpoint, update the matcher rules in
 - Stock is tracked twice: `Ticket.remainingQuantity` and `TicketTier.remainingQuantity`. Tiers are
   the source of truth for purchasing.
 - `Ticket.status` is recomputed in `@PostLoad`/`@PreUpdate` from date and stock.
-- `ddl-auto=update` manages the schema; there are no migrations yet. Column changes need care.
+- Schema: `dev` profile uses `ddl-auto=update`; the default/production profile uses `validate`, so a new or
+  changed column needs manual SQL in production (no migrations yet). Mention it in the PR when you change an entity.
 - The only purchase flow is `paymentStore.initiateMpesaPush` → `POST /api/payments/stk-push` →
   M-Pesa callback → booking. There is deliberately no direct-booking endpoint; don't add one.
 - The README's stack versions (React 18, Router v6) are out of date; trust `package.json`.

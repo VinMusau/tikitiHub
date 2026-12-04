@@ -158,10 +158,10 @@ For context, here's what the current codebase does to reduce risk. If you find a
 
 Documented here so they're not accidentally reported as new findings:
 
-- **`ddl-auto=update`** — Hibernate auto-updates the schema on startup. Convenient for development, but production should use explicit migrations (Flyway / Liquibase) so changes are reviewed and reversible.
+- **No schema migrations yet** — production uses `ddl-auto=validate` (never alters the schema) and only the `dev` profile auto-updates. Schema changes are applied by hand until Flyway/Liquibase is added.
 - **Rate limiting covers auth only, in memory** — `/api/auth/login` is limited per IP and per account, and `/api/auth/register` per IP. Limits are per instance and reset on restart. Other endpoints (stk-push, bookings) aren't throttled yet. Per-IP limits are deliberately generous because many Kenyan mobile users share an IP through carrier NAT.
 - **No CSRF tokens** — intentional, since the API is stateless and JWT is sent via `Authorization` header (not cookies). If cookie-based auth is ever added, this needs revisiting.
-- **JWT has no revocation list** — logging out doesn't invalidate a token until it expires. Token lifetimes are short (24h) to bound the exposure window.
+- **JWT has no revocation list** — logging out doesn't invalidate a token until it expires (default 8h, `JWT_EXPIRATION_MS`). Disabling or locking an account does cut off its tokens immediately, and roles are re-read from the database on every request. Tokens are stored in `localStorage`, so an XSS bug could steal one; moving to an httpOnly cookie would need CSRF protection and is not done yet.
 - **M-Pesa callback authentication** — Safaricom can't sign callbacks or send a JWT, so the callback URL carries a shared secret (`MPESA_CALLBACK_SECRET`) as its last path segment, every claimed success is confirmed with Daraja's STK query, and the paid amount must match. Anyone who learns the secret can reach the endpoint, but still can't fulfil an unpaid order. Rotate it like any other credential.
 - **ngrok in development** — the `MPESA_CALLBACK_URL` points at an ngrok tunnel during local development. This is not used in production.
 

@@ -164,6 +164,8 @@ cp .env.example .env
 # Database
 DB_USERNAME=tikiti_admin
 DB_PASSWORD=<your-mysql-password>
+# Optional. Production default requires TLS (sslMode=REQUIRED); the dev profile relaxes it to PREFERRED.
+# DB_URL=jdbc:mysql://<host>:3306/tikitihub?sslMode=VERIFY_IDENTITY&serverTimezone=UTC
 
 # Mail (Gmail app password or SMTP credential)
 MAIL_USERNAME=you@example.com
@@ -171,6 +173,8 @@ MAIL_PASSWORD=<gmail-app-password>
 
 # JWT — generate with `openssl rand -base64 64`
 JWT_SECRET=<64-byte-base64-secret>
+# Optional token lifetime in ms (default 8h). Startup fails if JWT_SECRET is missing or under 256 bits.
+# JWT_EXPIRATION_MS=28800000
 
 # M-Pesa Daraja (sandbox or production)
 MPESA_CONSUMER_KEY=<daraja-consumer-key>
@@ -187,6 +191,7 @@ NGROK_AUTH_TOKEN=<ngrok-authtoken>
 
 # Frontend / CORS
 FRONTEND_URL=http://localhost:5173
+# Dev only. In production list exact origins, e.g. https://tikitihub.co.ke ('*' or a wildcard host fails startup)
 CORS_ALLOWED_ORIGINS=http://localhost:*,http://127.0.0.1:*
 
 # Platform fee (percent, integer)
@@ -468,17 +473,19 @@ It can't use a JWT because Safaricom calls it, so instead it requires `MPESA_CAL
 - Configure a transactional SMTP provider (Postmark, SendGrid, AWS SES).
 - Set up automated MySQL backups and test restoring them.
 - Add uptime monitoring and alert on `ERROR`-level logs from `com.example.tikitihub`.
-- Replace `ddl-auto=update` with Flyway or Liquibase migrations.
+- Production runs `ddl-auto=validate`: startup fails if the schema doesn't match the entities, and nothing is altered automatically. Create the schema once (e.g. start a `dev` instance against the empty DB, or apply its DDL), and apply later column changes by hand until a migration tool (Flyway/Liquibase) is added.
+- Set `DB_URL` with `sslMode=VERIFY_IDENTITY` (and the DB's CA in a truststore) for a remote database. The default already refuses unencrypted connections.
+- Set `CORS_ALLOWED_ORIGINS` to the exact frontend origin(s).
 - See `SECURITY.md` for vulnerability disclosure.
 
 ---
 
 ## Known Gotchas
 
-- Spring Boot 4.0 reorganized several test-autoconfigure packages. The test suite uses direct controller calls instead of MockMvc/TestRestTemplate to sidestep this. If you hit `"package does not exist"` errors in tests, that's why.
+- Spring Boot 4.0 reorganized the test-autoconfigure packages: `@AutoConfigureMockMvc` lives in `org.springframework.boot.webmvc.test.autoconfigure`. Security and HTTP-behaviour tests use MockMvc so the filter chain is exercised.
 - Lombok on JDK 21+ requires 1.18.36 or newer. The `build.gradle` pins it explicitly.
 - `@Async` requires `@EnableAsync` on the main application class to actually run on a background thread.
-- `ddl-auto=update` is convenient for development but should be replaced with migrations before production.
+- Schema: the `dev` profile uses `ddl-auto=update`; the default (production) profile uses `validate` and never changes the schema. A new column needs manual SQL in production until migrations are added.
 - MySQL row locking: the atomic decrement relies on InnoDB row-level locks.
 - M-Pesa sandbox phone numbers: the Daraja sandbox only accepts a short list of test MSISDNs from your app's dashboard.
 

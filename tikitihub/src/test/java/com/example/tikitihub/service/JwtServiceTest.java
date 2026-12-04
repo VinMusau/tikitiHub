@@ -112,4 +112,20 @@ class JwtServiceTest {
         assertThatThrownBy(() -> jwtService.extractUsername("not-a-real-jwt"))
                 .isInstanceOf(JwtException.class);
     }
+
+    @Test
+    void rejectsSecretsShorterThan256BitsAtStartup() {
+        JwtProperties props = new JwtProperties();
+        props.setSecret(Base64.getEncoder().encodeToString(new byte[16])); // 128 bits
+        JwtService weak = new JwtService(props);
+
+        assertThatThrownBy(weak::validateSecret).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void rejectsMissingSecretAtStartup() {
+        JwtService missing = new JwtService(new JwtProperties());
+
+        assertThatThrownBy(missing::validateSecret).isInstanceOf(IllegalStateException.class);
+    }
 }
