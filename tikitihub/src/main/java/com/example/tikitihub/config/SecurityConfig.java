@@ -110,13 +110,36 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /**
+     * Refuses CORS settings that would let any site call the API from a user's browser: an empty list,
+     * a bare "*", or a wildcard host ("https://*"). Port wildcards ("http://localhost:*") and subdomain
+     * wildcards ("https://*.example.com") are allowed.
+     */
+    static void validateAllowedOrigins(List<String> origins) {
+        if (origins == null || origins.stream().allMatch(o -> o == null || o.isBlank())) {
+            throw new IllegalStateException("app.cors.allowed-origins must list at least one origin");
+        }
+        for (String raw : origins) {
+            String origin = raw == null ? "" : raw.trim();
+            int schemeEnd = origin.indexOf("://");
+            String hostAndPort = schemeEnd >= 0 ? origin.substring(schemeEnd + 3) : origin;
+            String host = hostAndPort.contains(":") ? hostAndPort.substring(0, hostAndPort.indexOf(':')) : hostAndPort;
+            if (origin.equals("*") || host.equals("*") || host.isEmpty()) {
+                throw new IllegalStateException("Refusing wildcard CORS origin '" + origin
+                        + "': list exact origins in CORS_ALLOWED_ORIGINS");
+            }
+        }
+    }
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
+        validateAllowedOrigins(allowedOrigins);
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(allowedOrigins);
+        configuration.setAllowedOriginPatterns(allowedOrigins.stream().map(String::trim).toList());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
-        configuration.setAllowCredentials(true);
+        // Auth is a bearer token in the Authorization header, not a cookie, so no credentialed CORS.
+        configuration.setAllowCredentials(false);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

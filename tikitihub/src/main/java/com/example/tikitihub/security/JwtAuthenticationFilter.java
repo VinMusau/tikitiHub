@@ -50,7 +50,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
 
-                if (jwtService.isTokenValid(jwt, userDetails.getUsername())) {
+                // Account status is re-checked on every request, so disabling or locking an account
+                // cuts off its outstanding tokens immediately instead of when they expire.
+                boolean accountUsable = userDetails.isEnabled() && userDetails.isAccountNonLocked();
+                if (!accountUsable) {
+                    logger.warn("Token rejected: account is disabled or locked");
+                } else if (jwtService.isTokenValid(jwt, userDetails.getUsername())) {
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             userDetails,
                             null,
