@@ -15,6 +15,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.example.tikitihub.service.MpesaService;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.ResponseEntity;
 
@@ -22,6 +25,8 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest
 class PaymentCallbackIdempotencyTest {
@@ -32,6 +37,10 @@ class PaymentCallbackIdempotencyTest {
     @Autowired private TicketRepository ticketRepo;
     @Autowired private TicketTierRepository tierRepo;
     @Autowired private UserRepository userRepo;
+    @MockitoBean private MpesaService mpesaService;
+
+    @Value("${mpesa.callback-secret}")
+    private String callbackSecret;
 
     private Ticket savedTicket;
     private TicketTier savedTier;
@@ -39,6 +48,10 @@ class PaymentCallbackIdempotencyTest {
 
     @BeforeEach
     void setUp() {
+        // Daraja confirms every payment in these tests; forged/unconfirmed cases live in PaymentCallbackTest.
+        when(mpesaService.queryStkStatus(anyString()))
+                .thenReturn(new MpesaService.StkQueryResult(true, "0", "ok"));
+
         
         User organizer = new User();
         organizer.setEmail("organizer-" + System.nanoTime() + "@example.com"); // unique per test
@@ -109,6 +122,7 @@ class PaymentCallbackIdempotencyTest {
                   "ResultCode": %d,
                   "CallbackMetadata": {
                     "Item": [
+                      {"Name": "Amount", "Value": 210},
                       {"Name": "MpesaReceiptNumber", "Value": "TESTRECEIPT123"}
                     ]
                   }
@@ -120,7 +134,7 @@ class PaymentCallbackIdempotencyTest {
 
     private ResponseEntity<?> fireCallback(String checkoutId, int resultCode) {
         String payload = buildCallbackPayload(checkoutId, resultCode);
-        return controller.handleMpesaCallback(payload);
+        return controller.handleMpesaCallback(callbackSecret, payload);
     }
 
     @Test

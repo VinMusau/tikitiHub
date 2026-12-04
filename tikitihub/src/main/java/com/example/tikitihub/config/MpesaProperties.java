@@ -14,7 +14,17 @@ public class MpesaProperties {
     private String callbackUrl;
     private String baseUrl;
 
+    /**
+     * Shared secret appended to the callback URL as its last path segment. The callback endpoint is
+     * public (Safaricom can't send a JWT), so this is what proves a callback came from the URL we
+     * gave Safaricom. Must be long and random; never log or commit it.
+     */
+    private String callbackSecret;
+
     // Getters and setters
+    public String getCallbackSecret() { return callbackSecret; }
+    public void setCallbackSecret(String callbackSecret) { this.callbackSecret = callbackSecret; }
+
     public String getConsumerKey() { return consumerKey; }
     public void setConsumerKey(String consumerKey) { this.consumerKey = consumerKey; }
 

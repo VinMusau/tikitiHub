@@ -45,7 +45,7 @@ If you see behaviour that isn't in that spirit, email the maintainer privately r
 > **Steps:**
 >
 > 1. Create event with 1 VIP ticket
-> 2. Fire 10 concurrent `POST /api/bookings` with `{"tierId": X, "quantity": 1}`
+> 2. Fire 10 concurrent successful M-Pesa callbacks for pending VIP transactions
 > 3. Query `ticket_tiers.remaining_quantity`
 >
 > **Expected:** 1 booking, `remaining_quantity = 0`

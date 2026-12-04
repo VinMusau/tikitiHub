@@ -52,7 +52,7 @@ public class SecurityConfig {
                     .requestMatchers("/error").permitAll()
                     .requestMatchers("/api/auth/**").permitAll()
                     .requestMatchers("/api/events/**").permitAll()
-                    .requestMatchers("/api/payments/mpesa-callback").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/payments/mpesa-callback/*").permitAll()
 
                     // ---------- Public read-only ticket catalog ----------
                     // Exact path only — no wildcards

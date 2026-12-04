@@ -12,7 +12,6 @@ export const Register: React.FC = () => {
     fullName: '',
     email: '',
     password: '',
-    role: 'ROLE_CUSTOMER', 
   });
 
   const [error, setError] = useState<string | null>(null);
@@ -48,8 +47,7 @@ export const Register: React.FC = () => {
       await register({
         fullName: formData.fullName, 
         email: formData.email, 
-        password: formData.password, 
-        role: formData.role
+        password: formData.password,
       });
 
       setSuccess('Profile initialized successfully! Redirecting...');
