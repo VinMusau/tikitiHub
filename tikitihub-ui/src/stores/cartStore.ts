@@ -1,7 +1,5 @@
 import { create } from 'zustand';
 import type { Event, TicketTier } from '../types';
-import apiClient from '../lib/client';
-import { useAuthStore } from './authStore';
 
 export interface CartItem {
   event: Event;
@@ -15,10 +13,9 @@ interface CartState {
   addItem: (event: Event, quantity: number, tier?: TicketTier) => void;
   removeItem: (eventId: number, tierId?: number) => void;
   clearCart: () => void;
-  checkout: () => Promise<any>;
 }
 
-export const useCartStore = create<CartState>((set, get) => ({
+export const useCartStore = create<CartState>((set) => ({
   items: [],
   totalPrice: 0,
 
@@ -60,36 +57,4 @@ export const useCartStore = create<CartState>((set, get) => ({
   },
 
   clearCart: () => set({ items: [], totalPrice: 0 }),
-
-  checkout: async () => {
-    const { items } = get();
-    if (items.length === 0) throw new Error("Cart is empty");
-
-    const currentUser = useAuthStore.getState().user;
-    if (!currentUser || !currentUser.email) {
-      throw new Error("You must be authenticated to buy passes.");
-    }
-
-    try {
-      const firstItem = items[0];
-
-      const payload = {
-        tierId: firstItem.tier!.id,
-        quantity: firstItem.quantity,
-      };
-
-      const response = await apiClient.post("/bookings", payload);
-      const data = response.data || response;
-
-      set({ items: [], totalPrice: 0 });
-      return data;
-    } catch (error: any) {
-      const apiError = error.response?.data;
-      const message =
-        apiError?.error ||
-        (apiError?.fields && Object.values(apiError.fields)[0]) ||
-        "Failed to process ticket order";
-      throw new Error(message as string);
-    }
-  }
 }));

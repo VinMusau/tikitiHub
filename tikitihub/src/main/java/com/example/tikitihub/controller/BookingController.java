@@ -12,34 +12,23 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.example.tikitihub.dto.BookingResponse;
 import com.example.tikitihub.model.Booking;
-import com.example.tikitihub.model.Ticket;
-import com.example.tikitihub.model.TicketTier;
 import com.example.tikitihub.model.User;
 import com.example.tikitihub.repository.BookingRepository;
-import com.example.tikitihub.repository.TicketRepository;
-import com.example.tikitihub.repository.TicketTierRepository;
 import com.example.tikitihub.repository.UserRepository;
-import com.example.tikitihub.dto.CreateBookingRequest;
-import com.example.tikitihub.service.EmailService;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
-import com.example.tikitihub.exception.BusinessRuleException;
-import com.example.tikitihub.exception.ResourceNotFoundException;
 import com.example.tikitihub.exception.UnauthorizedException;
 
 @RestController
@@ -47,23 +36,11 @@ import com.example.tikitihub.exception.UnauthorizedException;
 public class BookingController {
 
     private final BookingRepository bookingRepository;
-    private final TicketRepository ticketRepository;
     private final UserRepository userRepository;
-    private final TicketTierRepository ticketTierRepository;
-    private final EmailService emailService;
 
-    public BookingController(
-            BookingRepository bookingRepository,
-            TicketRepository ticketRepository,
-            UserRepository userRepository,
-            TicketTierRepository ticketTierRepository,
-            EmailService emailService
-    ) {
+    public BookingController(BookingRepository bookingRepository, UserRepository userRepository) {
         this.bookingRepository = bookingRepository;
-        this.ticketRepository = ticketRepository;
         this.userRepository = userRepository;
-        this.ticketTierRepository = ticketTierRepository;
-        this.emailService = emailService;
     }
 
     public static class GateScanRequest {
@@ -90,48 +67,6 @@ public class BookingController {
         public void setEventId(Long eventId) {
             this.eventId = eventId;
         }
-    }
-
-    // PURCHASE a ticket
-    @PostMapping
-    @Transactional
-    public ResponseEntity<?> purchaseTicket(@Valid @RequestBody CreateBookingRequest request) {
-        Long tierId = request.getTierId();
-        int qty = request.getQuantity();
-
-        TicketTier tier = ticketTierRepository.findById(tierId)
-                .orElseThrow(() -> new ResourceNotFoundException("Ticket tier " + tierId + " not found"));
-
-        int tierUpdated = ticketTierRepository.decrementIfAvailable(tierId, qty);
-
-        if (tierUpdated == 0) {
-            int remaining = ticketTierRepository.findById(tierId)
-                    .map(TicketTier::getRemainingQuantity)
-                    .orElse(0);
-            throw new BusinessRuleException(
-                    "Not enough " + tier.getName() + " tickets left! Only " + remaining + " remaining.");
-        }
-
-        Ticket ticket = tier.getTicket();
-        if (ticket != null) {
-            ticketRepository.decrementIfAvailable(ticket.getId(), qty);
-        }
-
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        String currentPrincipalEmail = authentication.getName();
-        User dbUser = userRepository.findByEmail(currentPrincipalEmail)
-                .orElseThrow(() -> new UnauthorizedException("Buyer account profile not found"));
-
-        Booking booking = new Booking();
-        booking.setBuyer(dbUser);
-        booking.setEventTicket(ticket);
-        booking.setTicketTier(tier);
-        booking.setQuantity(qty);
-
-        Booking savedBooking = bookingRepository.save(booking);
-
-        scheduleTicketEmail(booking, ticket, tier, dbUser);
-        return new ResponseEntity<>(BookingResponse.from(savedBooking), HttpStatus.CREATED);
     }
 
     @PostMapping("/redeem")
@@ -251,19 +186,5 @@ public class BookingController {
         }
 
         return ResponseEntity.ok(new ArrayList<>(eventMap.values()));
-    }
-
-    private void scheduleTicketEmail(Booking booking, Ticket ticket, TicketTier tier, User buyer) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            // No transaction — send immediately (shouldn't happen in this path)
-            emailService.sendTicketConfirmation(booking, ticket, tier, buyer);
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                emailService.sendTicketConfirmation(booking, ticket, tier, buyer);
-            }
-        });
     }
 }

@@ -178,6 +178,8 @@ MPESA_CONSUMER_SECRET=<daraja-consumer-secret>
 MPESA_PASS_KEY=<daraja-passkey>
 MPESA_SHORT_CODE=174379
 MPESA_CALLBACK_URL=https://<your-ngrok>.ngrok-free.app/api/payments/mpesa-callback
+# Appended to the callback URL as its last path segment; generate with `openssl rand -hex 32`
+MPESA_CALLBACK_SECRET=<random-hex-secret>
 MPESA_BASE_URL=https://sandbox.safaricom.co.ke
 
 # ngrok
@@ -238,7 +240,7 @@ Required for M-Pesa callbacks:
 ngrok http 8080
 ```
 
-Copy the generated HTTPS URL into `MPESA_CALLBACK_URL` in `.env` and restart the backend.
+Copy the generated HTTPS URL into `MPESA_CALLBACK_URL` in `.env` and restart the backend. Leave the secret off — the backend appends `/<MPESA_CALLBACK_SECRET>` itself when it sends the STK push.
 
 > **Note:** Without an active tunnel, M-Pesa payments will initiate but the callback will never reach your server.
 
@@ -305,7 +307,6 @@ Authorization: Bearer <jwt>
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| `POST` | `/bookings` | Authenticated | Direct purchase (tier-based) |
 | `POST` | `/bookings/redeem` | `ROLE_AGENT` | Gate scan |
 | `GET` | `/bookings/my-bookings` | Authenticated | Own ticket wallet |
 | `GET` | `/bookings/organizer-sales` | `ROLE_AGENT` | Per-event / per-tier sales metrics |
@@ -315,7 +316,7 @@ Authorization: Bearer <jwt>
 | Method | Path | Access | Description |
 |---|---|---|---|
 | `POST` | `/payments/stk-push` | Authenticated | Trigger M-Pesa STK Push |
-| `POST` | `/payments/mpesa-callback` | Public | Safaricom callback (idempotent) |
+| `POST` | `/payments/mpesa-callback/{secret}` | Public, secret in path | Safaricom callback. Idempotent; confirmed with Daraja STK query and amount-checked before a booking is created |
 
 ### Error responses
 

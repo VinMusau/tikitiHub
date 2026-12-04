@@ -162,6 +162,7 @@ Documented here so they're not accidentally reported as new findings:
 - **No rate limiting** — the backend does not throttle requests. Login brute-force, booking floods, and callback floods are all currently possible. Should be added before significant traffic. If you find a specific amplification vector, please report.
 - **No CSRF tokens** — intentional, since the API is stateless and JWT is sent via `Authorization` header (not cookies). If cookie-based auth is ever added, this needs revisiting.
 - **JWT has no revocation list** — logging out doesn't invalidate a token until it expires. Token lifetimes are short (24h) to bound the exposure window.
+- **M-Pesa callback authentication** — Safaricom can't sign callbacks or send a JWT, so the callback URL carries a shared secret (`MPESA_CALLBACK_SECRET`) as its last path segment, every claimed success is confirmed with Daraja's STK query, and the paid amount must match. Anyone who learns the secret can reach the endpoint, but still can't fulfil an unpaid order. Rotate it like any other credential.
 - **ngrok in development** — the `MPESA_CALLBACK_URL` points at an ngrok tunnel during local development. This is not used in production.
 
 ---

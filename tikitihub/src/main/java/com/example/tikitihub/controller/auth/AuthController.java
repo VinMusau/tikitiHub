@@ -61,7 +61,6 @@ public class AuthController {
         String email = request.get("email");
         String password = request.get("password");
         String fullName = request.get("fullName");
-        String roleStr = request.get("role");
 
         if (userRepository.findByEmail(email).isPresent()) {
             return ResponseEntity.badRequest().body(Map.of("error", "Email is already registered!"));
@@ -81,17 +80,10 @@ public class AuthController {
 
         String generatedToken = UUID.randomUUID().toString();
         user.setVerificationToken(generatedToken);
-        
-        try {
-            String parsedRole = (roleStr != null) ? roleStr.toUpperCase() : "CUSTOMER";
-            if (!parsedRole.startsWith("ROLE_")) {
-                parsedRole = "ROLE_" + parsedRole;
-            }
-            
-            user.setRole(com.example.tikitihub.model.UserRole.valueOf(parsedRole));
-        } catch (IllegalArgumentException e) {
-            user.setRole(UserRole.ROLE_CUSTOMER); 
-        }
+
+        // Self-registration always creates a customer. Any "role" in the request is ignored;
+        // AGENT/ADMIN are granted out-of-band, never chosen by the caller.
+        user.setRole(UserRole.ROLE_CUSTOMER);
 
         userRepository.save(user);
 

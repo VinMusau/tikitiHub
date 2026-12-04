@@ -1,7 +1,10 @@
 package com.example.tikitihub.controller;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -10,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,6 +31,7 @@ import com.example.tikitihub.repository.TicketTierRepository;
 import com.example.tikitihub.repository.TransactionRepository;
 import com.example.tikitihub.repository.UserRepository;
 
+import com.example.tikitihub.config.MpesaProperties;
 import com.example.tikitihub.service.MpesaService;
 import com.example.tikitihub.service.EmailService;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -48,6 +53,9 @@ public class PaymentController {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentController.class);
 
+    /** Statuses after which a transaction is never processed again (Safaricom retries callbacks). */
+    private static final Set<String> FINAL_STATUSES = Set.of("COMPLETED", "FAILED", "OVERSOLD", "AMOUNT_MISMATCH");
+
     private final MpesaService mpesaService;
     private final TransactionRepository transactionRepository;
     private final TicketRepository ticketRepository;
@@ -56,6 +64,7 @@ public class PaymentController {
     private final TicketTierRepository ticketTierRepository;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final EmailService emailService;
+    private final MpesaProperties mpesaProperties;
 
     public PaymentController(
             MpesaService mpesaService,
@@ -64,7 +73,8 @@ public class PaymentController {
             BookingRepository bookingRepository,
             UserRepository userRepository,
             TicketTierRepository ticketTierRepository,
-            EmailService emailService) {
+            EmailService emailService,
+            MpesaProperties mpesaProperties) {
         this.mpesaService = mpesaService;
         this.transactionRepository = transactionRepository;
         this.ticketRepository = ticketRepository;
@@ -72,6 +82,7 @@ public class PaymentController {
         this.userRepository = userRepository;
         this.ticketTierRepository = ticketTierRepository;
         this.emailService = emailService;
+        this.mpesaProperties = mpesaProperties;
     }
 
     @Value("${app.platform.fee-percent:5}")
@@ -138,9 +149,22 @@ public class PaymentController {
         return digits;
     }
 
-    @PostMapping("/mpesa-callback")
+    /**
+     * Safaricom's STK push result callback. This endpoint is public, so nothing in the request is
+     * trusted on its own:
+     *  1. the URL must carry the shared callback secret,
+     *  2. a "success" is confirmed with Daraja's STK query before anything is fulfilled,
+     *  3. the amount paid must match what we asked for.
+     */
+    @PostMapping("/mpesa-callback/{callbackToken}")
     @Transactional
-    public ResponseEntity<?> handleMpesaCallback(@RequestBody String callbackPayload) {
+    public ResponseEntity<?> handleMpesaCallback(@PathVariable String callbackToken,
+                                                 @RequestBody String callbackPayload) {
+        if (!isValidCallbackToken(callbackToken)) {
+            log.warn("Rejected M-Pesa callback with an invalid callback token");
+            return ResponseEntity.notFound().build();
+        }
+
         String checkoutId = null;
 
         try {
@@ -155,9 +179,7 @@ public class PaymentController {
                     .orElseThrow(() -> new ResourceNotFoundException("Transaction not found for CheckoutRequestID: " + cid));
 
             // Safaricom retries callbacks. If we've already finalized this transaction, do nothing.
-            if ("COMPLETED".equals(transaction.getStatus())
-                    || "FAILED".equals(transaction.getStatus())
-                    || "OVERSOLD".equals(transaction.getStatus())) {
+            if (FINAL_STATUSES.contains(transaction.getStatus())) {
                 log.warn("Duplicate callback ignored for {} (already {})", checkoutId, transaction.getStatus());
                 return ResponseEntity.ok(Map.of("ResultCode", 0, "ResultDesc", "Already processed"));
             }
@@ -170,13 +192,37 @@ public class PaymentController {
                 return ResponseEntity.ok(Map.of("ResultCode", 0, "ResultDesc", "Accept Success"));
             }
 
-            // ---------- Successful payment ----------
+            // ---------- Successful payment (claimed) ----------
+            // Confirm with Daraja before trusting the callback. If Daraja can't answer yet this
+            // throws, we return 500 and the transaction stays PENDING for the retry.
+            MpesaService.StkQueryResult confirmed = mpesaService.queryStkStatus(cid);
+            if (!confirmed.success()) {
+                transaction.setStatus("FAILED");
+                transactionRepository.save(transaction);
+                log.warn("Callback for {} claimed success but Daraja reports ResultCode {} ({}) — not fulfilled",
+                        checkoutId, confirmed.resultCode(), confirmed.resultDesc());
+                return ResponseEntity.ok(Map.of("ResultCode", 0, "ResultDesc", "Accept Success"));
+            }
+
             String mpesaReceipt = "";
+            BigDecimal amountPaid = null;
             for (JsonNode item : stkCallback.path("CallbackMetadata").path("Item")) {
-                if ("MpesaReceiptNumber".equals(item.path("Name").asText())) {
+                String name = item.path("Name").asText();
+                if ("MpesaReceiptNumber".equals(name)) {
                     mpesaReceipt = item.path("Value").asText();
-                    break;
+                } else if ("Amount".equals(name) && item.path("Value").isNumber()) {
+                    amountPaid = item.path("Value").decimalValue();
                 }
+            }
+
+            if (amountPaid == null || transaction.getTotalAmount() == null
+                    || amountPaid.compareTo(transaction.getTotalAmount()) != 0) {
+                transaction.setStatus("AMOUNT_MISMATCH");
+                transaction.setMpesaReceiptNumber(mpesaReceipt);
+                transactionRepository.save(transaction);
+                log.error("CRITICAL: Amount mismatch for {} — expected {} but callback reported {} (receipt {}) — manual review required",
+                        checkoutId, transaction.getTotalAmount(), amountPaid, mpesaReceipt);
+                return ResponseEntity.ok(Map.of("ResultCode", 0, "ResultDesc", "Accept Success"));
             }
 
             Ticket eventListing = transaction.getTicketListing();
@@ -224,6 +270,16 @@ public class PaymentController {
 
         return ResponseEntity.ok(Map.of("ResultCode", 0, "ResultDesc", "Accept Success"));
     }
+    private boolean isValidCallbackToken(String presented) {
+        String expected = mpesaProperties.getCallbackSecret();
+        if (expected == null || expected.isBlank() || presented == null) {
+            return false; // fail closed if the secret isn't configured
+        }
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                presented.getBytes(StandardCharsets.UTF_8));
+    }
+
     private void scheduleTicketEmail(Booking booking, Ticket ticket, TicketTier tier, User buyer) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             // No transaction — send immediately (shouldn't happen in this path)
