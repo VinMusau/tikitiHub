@@ -113,7 +113,7 @@ export default function MyTickets() {
         ) : (
           /* BOOKINGS LIST */
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {bookings.map((booking: any) => {
+            {bookings.map((booking) => {
               const eventName = booking.eventName || "TikitiHub Event";
               const venue = booking.venue || "Main Stage Lounge";
               const rawEventDate = booking.eventDate;

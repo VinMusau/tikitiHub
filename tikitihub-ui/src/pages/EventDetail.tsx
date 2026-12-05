@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useEventStore } from '../stores/eventStore';
 import { useCartStore } from '../stores/cartStore';
-import type { TicketTier } from '../types';
+import type { Event, TicketTier } from '../types';
 import { 
   ArrowLeft, Calendar, MapPin, Tag, 
   CheckCircle2, ShoppingBag, ShieldCheck, Ticket, Plus, Minus
@@ -10,41 +10,13 @@ import {
 
 export default function EventDetail() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
-  const { currentEvent, fetchEvent, loading } = useEventStore();
-  const { addItem } = useCartStore();
-
-  const [selectedTier, setSelectedTier] = useState<TicketTier | null>(null);
-  const [quantity, setQuantity] = useState(1);
+  const currentEvent = useEventStore((s) => s.currentEvent);
+  const fetchEvent = useEventStore((s) => s.fetchEvent);
+  const loading = useEventStore((s) => s.loading);
 
   useEffect(() => {
     if (id) fetchEvent(parseInt(id));
   }, [id, fetchEvent]);
-
-  // When event loads, preselect first available tier or default tier
-  useEffect(() => {
-    if (currentEvent) {
-      let tiers: TicketTier[] = [];
-      if (Array.isArray(currentEvent.tiers)) {
-        tiers = currentEvent.tiers;
-      } else if (typeof currentEvent.tiers === 'string' && (currentEvent.tiers as string).trim()) {
-        try {
-          tiers = JSON.parse(currentEvent.tiers);
-        } catch {
-          // ignore
-        }
-      }
-
-      if (tiers.length > 0) {
-        // Pick first tier with remaining tickets, or fallback to first tier
-        const availableTier = tiers.find(t => (t.remainingQuantity ?? t.totalQuantity) > 0);
-        setSelectedTier(availableTier || tiers[0]);
-      } else {
-        setSelectedTier(null);
-      }
-      setQuantity(1);
-    }
-  }, [currentEvent]);
 
   if (loading || !currentEvent) {
     return (
@@ -57,18 +29,20 @@ export default function EventDetail() {
     );
   }
 
-  let tiersList: TicketTier[] = [];
-  if (currentEvent.tiers) {
-    if (Array.isArray(currentEvent.tiers)) {
-      tiersList = currentEvent.tiers;
-    } else if (typeof currentEvent.tiers === 'string' && (currentEvent.tiers as string).trim()) {
-      try {
-        tiersList = JSON.parse(currentEvent.tiers);
-      } catch {
-        // ignore
-      }
-    }
-  }
+  // Keyed by event so tier and quantity choices start fresh for each event.
+  return <EventDetailView key={currentEvent.id} currentEvent={currentEvent} />;
+}
+
+function EventDetailView({ currentEvent }: { currentEvent: Event }) {
+  const navigate = useNavigate();
+  const addItem = useCartStore((s) => s.addItem);
+
+  const tiersList: TicketTier[] = currentEvent.tiers ?? [];
+  // Preselect the first tier with tickets left, else the first tier.
+  const [selectedTier, setSelectedTier] = useState<TicketTier | null>(
+    () => tiersList.find((t) => (t.remainingQuantity ?? t.totalQuantity) > 0) ?? tiersList[0] ?? null
+  );
+  const [quantity, setQuantity] = useState(1);
 
   const hasTiers = tiersList.length > 0;
   
@@ -138,7 +112,7 @@ export default function EventDetail() {
             <span className="inline-block bg-purple-600 text-white text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md mb-2 shadow-xs">
               Verified Event Listing
             </span>
-            <h1 className="text-2xl sm:text-4xl font-black tracking-tight">{currentEvent.eventName || currentEvent.title}</h1>
+            <h1 className="text-2xl sm:text-4xl font-black tracking-tight">{currentEvent.eventName}</h1>
           </div>
         </div>
 

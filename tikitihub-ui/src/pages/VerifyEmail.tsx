@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import apiClient from '../lib/client';
+import { apiErrorMessage } from '../lib/apiError';
 import { CheckCircle2, XCircle, Loader2, ArrowRight, ShieldCheck } from 'lucide-react';
 
 export default function VerifyEmail() {
@@ -9,18 +10,15 @@ export default function VerifyEmail() {
   const navigate = useNavigate();
   const hasCalled = useRef(false)
 
-  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
-  const [message, setMessage] = useState('Verifying your TikitiHub account...');
+  // A link without a token is an error from the first render; only a real token needs a request.
+  const [status, setStatus] = useState<'loading' | 'success' | 'error'>(token ? 'loading' : 'error');
+  const [message, setMessage] = useState(
+    token ? 'Verifying your TikitiHub account...' : 'Invalid or missing verification token link.'
+  );
 
   useEffect(() => {
-    if (hasCalled.current) return;
+    if (!token || hasCalled.current) return;
     hasCalled.current = true;
-
-    if (!token) {
-      setStatus('error');
-      setMessage('Invalid or missing verification token link.');
-      return;
-    }
 
     const verifyToken = async () => {
       try {
@@ -28,13 +26,9 @@ export default function VerifyEmail() {
         const response = await apiClient.get('/auth/verify', { params: { token } });
         setStatus('success');
         setMessage(response.data?.message || 'Account activated successfully!');
-      } catch (err: any) {
+      } catch (err: unknown) {
         setStatus('error');
-        setMessage(
-          err.response?.data?.error || 
-          err.response?.data?.message || 
-          'Verification failed or token has expired.'
-        );
+        setMessage(apiErrorMessage(err, 'Verification failed or token has expired.'));
       }
     };
 

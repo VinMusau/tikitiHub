@@ -12,7 +12,6 @@ customers pay via M-Pesa STK Push, gate agents redeem QR codes.
 |---|---|
 | `tikitihub/` | Spring Boot 4.1 API (Java 21, Gradle, JPA/Hibernate, MySQL 8, JJWT) |
 | `tikitihub-ui/` | React 19 + TypeScript + Vite 8, Zustand, React Router 7, Tailwind 4, Axios |
-| root `package.json` | Not a workspace — contains a stray `"22"` dependency; don't add to it |
 
 Backend layout (`tikitihub/src/main/java/com/example/tikitihub/`): `config/` (security, CORS,
 properties), `controller/` (REST, business logic currently lives here), `dto/`, `exception/`,
@@ -91,8 +90,11 @@ When you add or change an endpoint, update the matcher rules in
 
 - Spring Boot 4 uses Jackson 3 (`tools.jackson`), but `PaymentController`/`MpesaService` use
   Jackson 2 (`com.fasterxml`) `ObjectMapper` directly — keep them consistent within a class.
-- Stock is tracked twice: `Ticket.remainingQuantity` and `TicketTier.remainingQuantity`. Tiers are
-  the source of truth for purchasing.
+- Stock lives on `TicketTier` only. `Ticket.totalQuantity`/`remainingQuantity` are read-only `@Formula`
+  sums of its tiers, and `Ticket.price` is set to the cheapest tier on create/update. Every event needs at
+  least one tier. Never add an event-level counter back.
+- Prices go through `PricingService.quote` — the STK push charges it and `GET /api/payments/quote` shows
+  it to the checkout page. Don't compute fees or totals anywhere else, frontend included.
 - `Ticket.status` is recomputed in `@PostLoad`/`@PreUpdate` from date and stock.
 - Schema: `dev` profile uses `ddl-auto=update`; the default/production profile uses `validate`, so a new or
   changed column needs manual SQL in production (no migrations yet). Mention it in the PR when you change an entity.

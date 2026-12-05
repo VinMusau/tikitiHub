@@ -85,6 +85,7 @@ public class SecurityConfig {
 
                     // ---------- Payments — authenticated user only ----------
                     .requestMatchers(HttpMethod.POST, "/api/payments/stk-push").authenticated()
+                    .requestMatchers(HttpMethod.GET, "/api/payments/quote").authenticated()
                     .requestMatchers("/api/users/**").denyAll()
 
                     // ---------- Anything else requires authentication ----------

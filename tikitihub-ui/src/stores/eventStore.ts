@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import type { Event } from '../types';
-import apiClient from '../lib/client'
+import type { Event, EventRequest } from '../types';
+import apiClient from '../lib/client';
+import { apiErrorMessage } from '../lib/apiError';
 
 interface EventState {
   events: Event[];
@@ -11,9 +12,19 @@ interface EventState {
   fetchEvents: () => Promise<void>;
   fetchMyListings: () => Promise<void>;
   fetchEvent: (id: number) => Promise<void>;
-  createEvent: (eventData: Partial<Event>) => Promise<void>;
-  updateEvent: (id: number, eventData: Partial<Event>) => Promise<void>;
+  createEvent: (eventData: EventRequest) => Promise<void>;
+  updateEvent: (id: number, eventData: EventRequest) => Promise<void>;
 }
+
+/** Only the fields the backend's TicketRequest accepts. Price and stock are derived from the tiers. */
+const toRequest = (e: EventRequest): EventRequest => ({
+  eventName: e.eventName,
+  description: e.description,
+  venue: e.venue,
+  eventDate: e.eventDate,
+  imageUrl: e.imageUrl,
+  tiers: e.tiers.map(({ id, name, price, totalQuantity }) => ({ id, name, price, totalQuantity })),
+});
 
 export const useEventStore = create<EventState>((set) => ({
   events: [],
@@ -24,75 +35,54 @@ export const useEventStore = create<EventState>((set) => ({
   fetchEvents: async () => {
     set({ loading: true, error: null });
     try {
-      const { data } = await apiClient.get('/tickets');
+      const { data } = await apiClient.get<Event[]>('/tickets');
       set({ events: data, loading: false });
-    } catch (error) {
-      set({ error: 'Failed to fetch events', loading: false });
+    } catch (error: unknown) {
+      set({ error: apiErrorMessage(error, 'Failed to fetch events'), loading: false });
     }
   },
 
   fetchMyListings: async () => {
     set({ loading: true, error: null });
     try {
-      const { data } = await apiClient.get('/tickets/my-listings');
+      const { data } = await apiClient.get<Event[]>('/tickets/my-listings');
       set({ events: data, loading: false });
-    } catch (error) {
-      set({ error: 'Failed to fetch your listings', loading: false });
+    } catch (error: unknown) {
+      set({ error: apiErrorMessage(error, 'Failed to fetch your listings'), loading: false });
     }
   },
 
   fetchEvent: async (id) => {
     set({ loading: true, error: null });
     try {
-      const response = await apiClient.get(`/tickets/${id}`);
-      const data = response.data || response;
-
-      if (!data.tiers || !Array.isArray(data.tiers) || data.tiers.length === 0) {
-        try {
-          const tiersRes = await apiClient.get(`/tickets/${id}/tiers`);
-          if (tiersRes.data && Array.isArray(tiersRes.data) && tiersRes.data.length > 0) {
-            data.tiers = tiersRes.data;
-          }
-        } catch {
-          // ignore fallback error
-        }
-      }
-
+      const { data } = await apiClient.get<Event>(`/tickets/${id}`);
       set({ currentEvent: data, loading: false });
-    } catch (error) {
-      set({ error: 'Failed to fetch event', loading: false });
+    } catch (error: unknown) {
+      set({ error: apiErrorMessage(error, 'Failed to fetch event'), loading: false });
     }
   },
 
   createEvent: async (eventData) => {
     set({ loading: true, error: null });
     try {
-      await apiClient.post('/tickets', {
-        eventName: eventData.eventName,
-        description: eventData.description,
-        venue: eventData.venue,
-        eventDate: eventData.eventDate, 
-        price: eventData.price,
-        imageUrl: eventData.imageUrl,
-        totalQuantity: eventData.totalQuantity,
-        // Stock is server-owned: remainingQuantity is never sent, and tier ids are ignored on create.
-        tiers: eventData.tiers?.map(({ name, price, totalQuantity }) => ({ name, price, totalQuantity })),
-      });
+      // Tier ids are ignored on create; stock is server-owned and never sent.
+      await apiClient.post('/tickets', toRequest(eventData));
       set({ loading: false });
-    } catch (error) {
-      set({ error: 'Failed to publish event listing', loading: false });
+    } catch (error: unknown) {
+      set({ error: apiErrorMessage(error, 'Failed to publish event listing'), loading: false });
       throw error;
     }
   },
 
   updateEvent: async (id, eventData) => {
     try {
-      const { data } = await apiClient.put(`/tickets/${id}`, eventData);
+      const { data } = await apiClient.put<Event>(`/tickets/${id}`, toRequest(eventData));
       set((state) => ({
         events: state.events.map((e) => (e.id === id ? data : e)),
       }));
-    } catch (error) {
-      set({ error: 'Failed to update event' });
+    } catch (error: unknown) {
+      set({ error: apiErrorMessage(error, 'Failed to update event') });
+      throw error;
     }
-  }
+  },
 }));

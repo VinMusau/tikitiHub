@@ -11,44 +11,55 @@ import { usePaymentStore } from '../stores/paymentStore';
 
 export default function Checkout() {
   const navigate = useNavigate();
-  const { items, totalPrice } = useCartStore();
-  const { isAuthenticated } = useAuthStore();
-  
-  const { loading, error, successMessage, initiateMpesaPush, checkoutRequestId } = usePaymentStore();
-  const { fetchUserBookings, bookings } = useBookingStore();
-  
+  const items = useCartStore((s) => s.items);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+
+  const loading = usePaymentStore((s) => s.loading);
+  const error = usePaymentStore((s) => s.error);
+  const successMessage = usePaymentStore((s) => s.successMessage);
+  const checkoutRequestId = usePaymentStore((s) => s.checkoutRequestId);
+  const initiateMpesaPush = usePaymentStore((s) => s.initiateMpesaPush);
+  const setPaymentError = usePaymentStore((s) => s.setError);
+  const clearPaymentState = usePaymentStore((s) => s.clearPaymentState);
+  const quote = usePaymentStore((s) => s.quote);
+  const quoteError = usePaymentStore((s) => s.quoteError);
+  const fetchQuote = usePaymentStore((s) => s.fetchQuote);
+  const fetchUserBookings = useBookingStore((s) => s.fetchUserBookings);
+  const bookings = useBookingStore((s) => s.bookings);
+
   const [paymentMethod, setPaymentMethod] = useState('mpesa');
   const [mpesaPhone, setMpesaPhone] = useState('');
-
-  const processingFee = totalPrice * 0.05;
-  const finalTotal = totalPrice + processingFee;
   const [baselineBookingCount, setBaselineBookingCount] = useState<number | null>(null);
 
-  useEffect(() => {
-    let intervalId: NodeJS.Timeout;
+  // One STK push pays for one cart line: the first. The server prices it; this page only shows the quote.
+  const payingItem = items[0];
+  const payingTierId = payingItem?.tier?.id;
+  const payingQuantity = payingItem?.quantity;
 
-    if (successMessage && checkoutRequestId) {
-      intervalId = setInterval(() => {
-        fetchUserBookings();
-      }, 2500);
+  useEffect(() => {
+    if (isAuthenticated && payingTierId != null && payingQuantity) {
+      fetchQuote(payingTierId, payingQuantity);
     }
-
-    return () => {
-      if (intervalId) clearInterval(intervalId);
-    };
-  }, [successMessage, checkoutRequestId]);
+  }, [isAuthenticated, payingTierId, payingQuantity, fetchQuote]);
 
   useEffect(() => {
-    if (
-      successMessage &&
-      baselineBookingCount !== null &&
-      bookings.length > baselineBookingCount
-    ) {
-      usePaymentStore.getState().clearPaymentState();
-      setBaselineBookingCount(null);
+    if (!successMessage || !checkoutRequestId) return;
+    const intervalId = setInterval(() => {
+      fetchUserBookings();
+    }, 2500);
+    return () => clearInterval(intervalId);
+  }, [successMessage, checkoutRequestId, fetchUserBookings]);
+
+  // A new booking appearing after the push means the callback fulfilled the payment.
+  const paymentConfirmed =
+    !!successMessage && baselineBookingCount !== null && bookings.length > baselineBookingCount;
+
+  useEffect(() => {
+    if (paymentConfirmed) {
+      clearPaymentState();
       navigate("/my-tickets");
     }
-  }, [bookings, successMessage, baselineBookingCount, navigate]);
+  }, [paymentConfirmed, clearPaymentState, navigate]);
 
   if (!isAuthenticated) {
     return (
@@ -92,25 +103,20 @@ export default function Checkout() {
   };
 
   const handleCheckout = async () => {
-    const targetItem = items[0];
+    const targetItem = payingItem;
 
-    if (paymentMethod !== "mpesa") return;
+    if (paymentMethod !== "mpesa" || !targetItem) return;
 
     // A tier without an id can't be paid for: the server prices the order from the tier id.
     const tierId = targetItem.tier?.id;
     if (tierId == null) {
-      usePaymentStore.setState({
-        error: "Please select a tier for this event before checking out.",
-      });
+      setPaymentError("Please select a tier for this event before checking out.");
       return;
     }
 
     const formattedPhone = formatMpesaNumber(mpesaPhone);
     if (!/^254(7|1)\d{8}$/.test(formattedPhone)) {
-      usePaymentStore.setState({
-        error:
-          "Please supply a valid Safaricom phone number (07XX... or 01XX...)",
-      });
+      setPaymentError("Please supply a valid Safaricom phone number (07XX... or 01XX...)");
       return;
     }
 
@@ -278,27 +284,40 @@ export default function Checkout() {
             </h3>
 
             <div className="space-y-2.5 text-xs font-medium text-slate-500">
-              <div className="flex justify-between">
-                <span>Subtotal</span>
-                <span className="font-bold text-slate-700 font-mono">
-                  KES {totalPrice.toFixed(2)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>Platform Transaction Fees (5%)</span>
-                <span className="font-bold text-slate-700 font-mono">
-                  KES {processingFee.toFixed(2)}
-                </span>
-              </div>
+              {quoteError ? (
+                <p className="text-rose-600 font-semibold">{quoteError}</p>
+              ) : !quote ? (
+                <p className="text-slate-400">Calculating total…</p>
+              ) : (
+                <>
+                  <div className="flex justify-between">
+                    <span>Subtotal</span>
+                    <span className="font-bold text-slate-700 font-mono">
+                      KES {quote.subtotal.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Platform fee ({quote.feePercent}%, rounded to whole KES)</span>
+                    <span className="font-bold text-slate-700 font-mono">
+                      KES {quote.fee.toFixed(2)}
+                    </span>
+                  </div>
 
-              <div className="border-t border-slate-200 border-dashed pt-3 mt-3">
-                <div className="flex justify-between items-baseline">
-                  <span className="text-slate-900 font-bold">Total Due</span>
-                  <span className="text-lg font-black text-slate-900 font-mono">
-                    KES {Math.round(finalTotal).toLocaleString()}
-                  </span>
-                </div>
-              </div>
+                  <div className="border-t border-slate-200 border-dashed pt-3 mt-3">
+                    <div className="flex justify-between items-baseline">
+                      <span className="text-slate-900 font-bold">Total Due</span>
+                      <span className="text-lg font-black text-slate-900 font-mono">
+                        KES {quote.total.toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )}
+              {items.length > 1 && (
+                <p className="text-[10px] text-slate-400 leading-relaxed pt-2">
+                  This payment covers the first pass listed. The others stay in your cart to pay for next.
+                </p>
+              )}
             </div>
 
             <Button
@@ -306,7 +325,7 @@ export default function Checkout() {
               variant="primary"
               fullWidth
               className="mt-5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer"
-              disabled={loading}
+              disabled={loading || !quote}
             >
               {loading
                 ? "Processing Order..."

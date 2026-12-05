@@ -58,8 +58,6 @@ class TicketTierConcurrencyTest {
         ticket.setVenue("Test Venue");
         ticket.setEventDate(LocalDateTime.now().plusDays(7));
         ticket.setPrice(BigDecimal.valueOf(100));
-        ticket.setTotalQuantity(5);
-        ticket.setRemainingQuantity(5);
         ticket.setStatus(TicketStatus.UPCOMING);
         ticket.setOrganizer(organizer);
         ticket = ticketRepo.save(ticket);
@@ -67,7 +65,7 @@ class TicketTierConcurrencyTest {
         TicketTier tier = new TicketTier();
         tier.setTicket(ticket);
         tier.setName("General");
-        tier.setPrice(100.0);
+        tier.setPrice(BigDecimal.valueOf(100));
         tier.setTotalQuantity(5);
         tier.setRemainingQuantity(5);
         tier = tierRepo.save(tier);

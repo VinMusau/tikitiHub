@@ -8,6 +8,7 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.Formula;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -25,16 +26,16 @@ import jakarta.persistence.PostLoad;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
+import lombok.AccessLevel;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 @Entity
 @DynamicUpdate // only write changed columns, so a save never clobbers stock updated atomically
 @Table(name = "tickets")
 @Data
 @NoArgsConstructor
-@AllArgsConstructor
 public class Ticket {
 
     @Id
@@ -53,13 +54,20 @@ public class Ticket {
     @Column(nullable = false)
     private LocalDateTime eventDate;
 
+    /** The cheapest tier's price ("from KES …"). Set by the server from the tiers, never by the client. */
     @Column(nullable = false)
     private BigDecimal price;
 
-    @Column(nullable = false)
+    /*
+     * Stock lives on the tiers only. These are read-only sums of the tiers' columns, evaluated by the
+     * database when the event is loaded, so they can never drift from what is actually for sale.
+     */
+    @Formula("(SELECT COALESCE(SUM(tt.total_quantity), 0) FROM ticket_tiers tt WHERE tt.ticket_id = id)")
+    @Setter(AccessLevel.NONE)
     private Integer totalQuantity;
 
-    @Column(nullable = false)
+    @Formula("(SELECT COALESCE(SUM(tt.remaining_quantity), 0) FROM ticket_tiers tt WHERE tt.ticket_id = id)")
+    @Setter(AccessLevel.NONE)
     private Integer remainingQuantity;
 
     @Column(columnDefinition = "TEXT")
@@ -82,9 +90,6 @@ public class Ticket {
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
-        if (this.remainingQuantity == null) {
-            this.remainingQuantity = this.totalQuantity;
-        }
         if (this.tiers != null) {
             for (TicketTier tier : this.tiers) {
                 tier.setTicket(this);

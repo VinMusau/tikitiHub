@@ -5,11 +5,14 @@ import { Search, ArrowRight, Calendar, MapPin, Tag, SlidersHorizontal, Image as 
 
 export default function Home() {
   const navigate = useNavigate();
-  const { events = [], loading, fetchEvents } = useEventStore();
+  const events = useEventStore((s) => s.events);
+  const loading = useEventStore((s) => s.loading);
+  const fetchEvents = useEventStore((s) => s.fetchEvents);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [maxPrice, setMaxPrice] = useState<number>(500);
+  // null until the user moves the slider: then the ceiling follows the dearest listing.
+  const [chosenMaxPrice, setMaxPrice] = useState<number | null>(null);
   const [showFilters, setShowFilters] = useState(false);
 
   const categories = ['All', 'Concert', 'Sports', 'Theater', 'Comedy', 'Festival', 'Conference'];
@@ -21,19 +24,14 @@ export default function Home() {
   // Determine the dynamic max price ceiling from current active listings
   const maxPossiblePrice = useMemo(() => {
     if (!events || events.length === 0) return 500;
-    return Math.max(...events.map((e: any) => e.price || 0), 500);
+    return Math.max(...events.map((e) => e.price || 0), 500);
   }, [events]);
 
-  // Update slider ceiling automatically when events resolve
-  useEffect(() => {
-    if (maxPossiblePrice > 500) {
-      setMaxPrice(maxPossiblePrice);
-    }
-  }, [maxPossiblePrice]);
+  const maxPrice = chosenMaxPrice ?? maxPossiblePrice;
 
   // Core filtration matching logic
   const filteredEvents = useMemo(() => {
-    return (events || []).filter((event: any) => {
+    return (events || []).filter((event) => {
       const matchesSearch = 
         event.eventName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
         event.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -149,7 +147,7 @@ export default function Home() {
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {featuredEvents.map((evt: any) => (
+            {featuredEvents.map((evt) => (
               <div 
                 key={evt.id}
                 onClick={() => navigate(`/event/${evt.id}`)}
@@ -207,7 +205,7 @@ export default function Home() {
               We couldn't locate any items matching your parameters. Adjust filters, search query coefficients, or reset options.
             </p>
             <button
-              onClick={() => { setSearchQuery(''); setSelectedCategory('All'); setMaxPrice(maxPossiblePrice); }}
+              onClick={() => { setSearchQuery(''); setSelectedCategory('All'); setMaxPrice(null); }}
               className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 text-xs font-bold rounded-xl border border-indigo-100 transition-colors cursor-pointer"
             >
               Reset All Filters
@@ -215,7 +213,7 @@ export default function Home() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredEvents.map((event: any) => (
+            {filteredEvents.map((event) => (
               <div 
                 key={event.id}
                 onClick={() => navigate(`/event/${event.id}`)}

@@ -80,8 +80,6 @@ class PaymentCallbackTest {
         ticket.setVenue("Test");
         ticket.setEventDate(LocalDateTime.now().plusDays(1));
         ticket.setPrice(BigDecimal.valueOf(100));
-        ticket.setTotalQuantity(10);
-        ticket.setRemainingQuantity(10);
         ticket.setStatus(TicketStatus.UPCOMING);
         ticket.setOrganizer(organizer);
         ticket = ticketRepo.save(ticket);
@@ -89,7 +87,7 @@ class PaymentCallbackTest {
         TicketTier tier = new TicketTier();
         tier.setTicket(ticket);
         tier.setName("General");
-        tier.setPrice(100.0);
+        tier.setPrice(BigDecimal.valueOf(100));
         tier.setTotalQuantity(10);
         tier.setRemainingQuantity(10);
         savedTier = tierRepo.save(tier);

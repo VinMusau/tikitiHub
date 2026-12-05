@@ -75,8 +75,6 @@ class PaymentCallbackIdempotencyTest {
         savedTicket.setVenue("Test");
         savedTicket.setEventDate(LocalDateTime.now().plusDays(1));
         savedTicket.setPrice(BigDecimal.valueOf(100));
-        savedTicket.setTotalQuantity(10);
-        savedTicket.setRemainingQuantity(10);
         savedTicket.setStatus(TicketStatus.UPCOMING);
         savedTicket.setOrganizer(organizer); 
         savedTicket = ticketRepo.save(savedTicket);
@@ -84,7 +82,7 @@ class PaymentCallbackIdempotencyTest {
         savedTier = new TicketTier();
         savedTier.setTicket(savedTicket);
         savedTier.setName("General");
-        savedTier.setPrice(100.0);
+        savedTier.setPrice(BigDecimal.valueOf(100));
         savedTier.setTotalQuantity(10);
         savedTier.setRemainingQuantity(10);
         savedTier = tierRepo.save(savedTier);

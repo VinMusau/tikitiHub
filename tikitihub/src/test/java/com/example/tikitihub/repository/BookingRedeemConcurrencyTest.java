@@ -48,8 +48,6 @@ class BookingRedeemConcurrencyTest {
         event.setVenue("Venue");
         event.setEventDate(LocalDateTime.now().plusDays(1));
         event.setPrice(BigDecimal.TEN);
-        event.setTotalQuantity(10);
-        event.setRemainingQuantity(10);
         event.setStatus(TicketStatus.UPCOMING);
         event.setOrganizer(organizer);
         event = ticketRepo.save(event);

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { apiErrorMessage } from '../lib/apiError';
 import { useAuthStore } from '../stores/authStore';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
@@ -32,9 +33,8 @@ export default function Login() {
       } else {
         navigate('/');
       }
-    } catch (err: any) {
-      console.error("Login component routing sequence failed:", err);
-      setError(err?.message || 'Invalid email credentials or password entry.');
+    } catch (err: unknown) {
+      setError(apiErrorMessage(err, 'Invalid email credentials or password entry.'));
     } finally {
       setLoading(false);
     }

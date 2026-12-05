@@ -194,7 +194,7 @@ FRONTEND_URL=http://localhost:5173
 # Dev only. In production list exact origins, e.g. https://tikitihub.co.ke ('*' or a wildcard host fails startup)
 CORS_ALLOWED_ORIGINS=http://localhost:*,http://127.0.0.1:*
 
-# Platform fee (percent, integer)
+# Platform fee in percent (0–100, decimals allowed)
 PLATFORM_FEE_PERCENT=5
 
 # Local dev profile: verbose logging, show-sql, the embedded ngrok tunnel, and auto-verification
@@ -303,7 +303,7 @@ Authorization: Bearer <jwt>
 | `GET` | `/tickets` | Public | List upcoming events |
 | `GET` | `/tickets/{id}` | Public | Event detail with tiers |
 | `GET` | `/tickets/{id}/tiers` | Public | Tier list for an event |
-| `POST` | `/tickets` | `ROLE_AGENT` | Create event + tiers (caller becomes organizer; stock set from capacity) |
+| `POST` | `/tickets` | `ROLE_AGENT` | Create event + at least one tier (caller becomes organizer; event price and capacity come from the tiers) |
 | `PUT` | `/tickets/{id}` | Event's organizer or `ROLE_ADMIN` | Update event; tiers with `id` must belong to it, capacity can't go below sold |
 | `DELETE` | `/tickets/{id}` | Event's organizer or `ROLE_ADMIN` | Delete event (only before any sales or pending payments) |
 | `GET` | `/tickets/my-listings` | `ROLE_AGENT` | Own events |
@@ -321,6 +321,7 @@ Authorization: Bearer <jwt>
 
 | Method | Path | Access | Description |
 |---|---|---|---|
+| `GET` | `/payments/quote?tierId=&quantity=` | Authenticated | Price an order exactly as the STK push will charge it |
 | `POST` | `/payments/stk-push` | Authenticated | Trigger M-Pesa STK Push |
 | `POST` | `/payments/mpesa-callback/{secret}` | Public, secret in path | Safaricom callback. Idempotent; confirmed with Daraja STK query and amount-checked before a booking is created |
 
@@ -371,7 +372,7 @@ Validation errors include a per-field map:
 
 ### Atomic inventory decrement
 
-Both the direct-booking path and the M-Pesa callback use a repository-level:
+Stock is held on tiers only; an event's capacity and remaining count are sums of its tiers, so they can't drift. The M-Pesa callback uses a repository-level:
 
 ```sql
 UPDATE ... WHERE remaining_quantity >= :qty
@@ -391,13 +392,15 @@ Internal errors return `500` so Safaricom retries. Transactions stay `PENDING` u
 
 ### Server-side pricing
 
-The `/payments/stk-push` endpoint computes the charge from:
+`PricingService` computes every charge in `BigDecimal`:
 
 ```text
-tierPrice × quantity × (1 + platformFee)
+subtotal = tierPrice × quantity
+total    = round_half_up(subtotal × (100 + PLATFORM_FEE_PERCENT) / 100)   # whole KES, as M-Pesa requires
+fee      = total − subtotal
 ```
 
-The client cannot dictate the amount.
+`/payments/stk-push` charges that total and `/payments/quote` returns the same breakdown for the checkout page, so the price shown is the price charged. The client never sends an amount.
 
 ### DTO responses
 
@@ -473,7 +476,7 @@ It can't use a JWT because Safaricom calls it, so instead it requires `MPESA_CAL
 - Configure a transactional SMTP provider (Postmark, SendGrid, AWS SES).
 - Set up automated MySQL backups and test restoring them.
 - Add uptime monitoring and alert on `ERROR`-level logs from `com.example.tikitihub`.
-- Production runs `ddl-auto=validate`: startup fails if the schema doesn't match the entities, and nothing is altered automatically. Create the schema once (e.g. start a `dev` instance against the empty DB, or apply its DDL), and apply later column changes by hand until a migration tool (Flyway/Liquibase) is added.
+- Production runs `ddl-auto=validate`: startup fails if the schema doesn't match the entities, and nothing is altered automatically. Create the schema once (e.g. start a `dev` instance against the empty DB, or apply its DDL), and apply later column changes by hand until a migration tool (Flyway/Liquibase) is added. Upgrade scripts live in `tikitihub/db/`; a database created before tier-only stock needs `upgrade-tier-stock-and-decimal-prices.sql`.
 - Set `DB_URL` with `sslMode=VERIFY_IDENTITY` (and the DB's CA in a truststore) for a remote database. The default already refuses unencrypted connections.
 - Set `CORS_ALLOWED_ORIGINS` to the exact frontend origin(s).
 - See `SECURITY.md` for vulnerability disclosure.
