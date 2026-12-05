@@ -96,8 +96,9 @@ When you add or change an endpoint, update the matcher rules in
 - Prices go through `PricingService.quote` — the STK push charges it and `GET /api/payments/quote` shows
   it to the checkout page. Don't compute fees or totals anywhere else, frontend included.
 - `Ticket.status` is recomputed in `@PostLoad`/`@PreUpdate` from date and stock.
-- Schema: `dev` profile uses `ddl-auto=update`; the default/production profile uses `validate`, so a new or
-  changed column needs manual SQL in production (no migrations yet). Mention it in the PR when you change an entity.
+- Schema: Flyway owns it in every profile (tests included); Hibernate runs `ddl-auto=validate` only. An entity
+  change needs a new `src/main/resources/db/migration/V<n>__description.sql` in the same PR — the test suite fails
+  without one. Never edit a released migration. Write MySQL that H2 (MySQL mode) also accepts, since tests run it.
 - The only purchase flow is `paymentStore.initiateMpesaPush` → `POST /api/payments/stk-push` →
   M-Pesa callback → booking. There is deliberately no direct-booking endpoint; don't add one.
 - The README's stack versions (React 18, Router v6) are out of date; trust `package.json`.
