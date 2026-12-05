@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { apiErrorMessage } from '../lib/apiError';
 import { useAuthStore } from '../stores/authStore';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
@@ -56,8 +57,8 @@ export const Register: React.FC = () => {
           navigate('/login');
       }, 1500);
       
-    } catch (err: any) {
-      setError(err.message || 'An unexpected error occurred.');
+    } catch (err: unknown) {
+      setError(apiErrorMessage(err, 'An unexpected error occurred.'));
     } finally {
       setLoading(false);
     }

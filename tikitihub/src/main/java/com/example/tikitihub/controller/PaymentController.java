@@ -13,10 +13,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.tikitihub.model.Booking;
@@ -26,7 +28,6 @@ import com.example.tikitihub.model.User;
 import com.example.tikitihub.model.TicketTier;
 
 import com.example.tikitihub.repository.BookingRepository;
-import com.example.tikitihub.repository.TicketRepository;
 import com.example.tikitihub.repository.TicketTierRepository;
 import com.example.tikitihub.repository.TransactionRepository;
 import com.example.tikitihub.repository.UserRepository;
@@ -34,6 +35,7 @@ import com.example.tikitihub.repository.UserRepository;
 import com.example.tikitihub.config.MpesaProperties;
 import com.example.tikitihub.service.MpesaService;
 import com.example.tikitihub.service.EmailService;
+import com.example.tikitihub.service.PricingService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -43,7 +45,6 @@ import com.example.tikitihub.exception.UnauthorizedException;
 import com.example.tikitihub.exception.BusinessRuleException;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.beans.factory.annotation.Value;
 
 import jakarta.validation.Valid;
 
@@ -58,35 +59,43 @@ public class PaymentController {
 
     private final MpesaService mpesaService;
     private final TransactionRepository transactionRepository;
-    private final TicketRepository ticketRepository;
     private final BookingRepository bookingRepository;
     private final UserRepository userRepository;
     private final TicketTierRepository ticketTierRepository;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final EmailService emailService;
     private final MpesaProperties mpesaProperties;
+    private final PricingService pricingService;
 
     public PaymentController(
             MpesaService mpesaService,
             TransactionRepository transactionRepository,
-            TicketRepository ticketRepository,
             BookingRepository bookingRepository,
             UserRepository userRepository,
             TicketTierRepository ticketTierRepository,
             EmailService emailService,
-            MpesaProperties mpesaProperties) {
+            MpesaProperties mpesaProperties,
+            PricingService pricingService) {
         this.mpesaService = mpesaService;
         this.transactionRepository = transactionRepository;
-        this.ticketRepository = ticketRepository;
         this.bookingRepository = bookingRepository;
         this.userRepository = userRepository;
         this.ticketTierRepository = ticketTierRepository;
         this.emailService = emailService;
         this.mpesaProperties = mpesaProperties;
+        this.pricingService = pricingService;
     }
 
-    @Value("${app.platform.fee-percent:5}")
-    private double platformFeePercent;
+    /** What an STK push for this tier and quantity would charge. The checkout page shows this, never its own sums. */
+    @GetMapping("/quote")
+    public ResponseEntity<PricingService.Quote> quote(@RequestParam Long tierId, @RequestParam int quantity) {
+        if (quantity < 1 || quantity > StkPushRequest.MAX_QUANTITY) {
+            throw new BusinessRuleException("quantity must be between 1 and " + StkPushRequest.MAX_QUANTITY);
+        }
+        TicketTier tier = ticketTierRepository.findById(tierId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket tier " + tierId + " not found"));
+        return ResponseEntity.ok(pricingService.quote(tier, quantity));
+    }
 
     @PostMapping("/stk-push")
     public ResponseEntity<?> checkout(@Valid @RequestBody StkPushRequest request) {
@@ -107,16 +116,13 @@ public class PaymentController {
             throw new BusinessRuleException("Tier " + tierId + " is not linked to an event");
         }
 
-        // Server-side price calculation — client no longer dictates the amount
-        double tierPrice = tier.getPrice() != null ? tier.getPrice() : 0.0;
-        double subtotal = tierPrice * quantity;
-        long amountKes = Math.round(subtotal * (1 + platformFeePercent / 100.0));
-
-        if (amountKes < 1) {
+        // The server prices the order; the client never sends an amount.
+        BigDecimal total = pricingService.quote(tier, quantity).total();
+        if (total.signum() < 1) {
             throw new BusinessRuleException("Computed amount is too low to process");
         }
 
-        String amount = String.valueOf(amountKes);
+        String amount = total.toPlainString();
         Map<String, String> mpesaResponse = mpesaService.initiateStkPush(phone, amount, "TierRef-" + tierId);
 
         if (mpesaResponse != null && "0".equals(mpesaResponse.get("ResponseCode"))) {
@@ -126,7 +132,7 @@ public class PaymentController {
             pendingTransaction.setTicketListing(eventTicket);
             pendingTransaction.setTierListing(tier);
             pendingTransaction.setQuantity(quantity);
-            pendingTransaction.setTotalAmount(new BigDecimal(amount));
+            pendingTransaction.setTotalAmount(total);
             pendingTransaction.setPhoneNumber(phone);
             pendingTransaction.setStatus("PENDING");
             pendingTransaction.setCreatedAt(java.time.LocalDateTime.now());
@@ -236,19 +242,16 @@ public class PaymentController {
             TicketTier tierListing = transaction.getTierListing();
             int qty = transaction.getQuantity();
 
-            if (tierListing != null) {
-                int tierUpdated = ticketTierRepository.decrementIfAvailable(tierListing.getId(), qty);
-                if (tierUpdated == 0) {
-                    transaction.setStatus("OVERSOLD");
-                    transaction.setMpesaReceiptNumber(mpesaReceipt);
-                    transactionRepository.save(transaction);
-                    log.error("CRITICAL: Oversold tier {} for transaction {} — customer {} paid receipt {} — manual refund required",
-                            tierListing.getId(), checkoutId, transaction.getCustomer().getEmail(), mpesaReceipt);
-                    return ResponseEntity.ok(Map.of("ResultCode", 0, "ResultDesc", "Accept Success"));
-                }
+            // Tiers are the only stock. Every STK push is for a tier, so a missing one means a bad row.
+            if (tierListing == null || ticketTierRepository.decrementIfAvailable(tierListing.getId(), qty) == 0) {
+                transaction.setStatus("OVERSOLD");
+                transaction.setMpesaReceiptNumber(mpesaReceipt);
+                transactionRepository.save(transaction);
+                log.error("CRITICAL: Can't fulfil transaction {} (tier {}) — customer {} paid receipt {} — manual refund required",
+                        checkoutId, tierListing == null ? "missing" : tierListing.getId(),
+                        transaction.getCustomer().getEmail(), mpesaReceipt);
+                return ResponseEntity.ok(Map.of("ResultCode", 0, "ResultDesc", "Accept Success"));
             }
-
-            ticketRepository.decrementIfAvailable(eventListing.getId(), qty);
 
             transaction.setStatus("COMPLETED");
             transaction.setMpesaReceiptNumber(mpesaReceipt);

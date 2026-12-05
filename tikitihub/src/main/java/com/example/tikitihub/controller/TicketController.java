@@ -1,10 +1,13 @@
 package com.example.tikitihub.controller;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -66,27 +69,28 @@ public class TicketController {
         this.entityManager = entityManager;
     }
 
-    // CREATE an event listing. The organizer is always the caller; ids and stock in the body are ignored.
+    // CREATE an event listing. The organizer is always the caller; ids, price and stock in the body are ignored.
     @PostMapping
     @Transactional
     public ResponseEntity<TicketResponse> createTicket(
             @Valid @RequestBody TicketRequest request,
             @AuthenticationPrincipal UserDetails userDetails) {
 
+        if (request.tiers() == null || request.tiers().isEmpty()) {
+            throw new BusinessRuleException("An event needs at least one ticket tier");
+        }
+
         User organizer = userRepository.findByEmail(userDetails.getUsername())
                 .orElseThrow(() -> new UnauthorizedException("Authenticated organizer not found"));
 
         Ticket ticket = new Ticket();
         applyEventFields(ticket, request);
-        ticket.setTotalQuantity(request.totalQuantity());
-        ticket.setRemainingQuantity(request.totalQuantity());
+        ticket.setPrice(cheapest(request.tiers().stream().map(TicketRequest.TierRequest::price).toList()));
         ticket.setOrganizer(organizer);
         Ticket savedTicket = ticketRepository.save(ticket);
 
-        if (request.tiers() != null) {
-            for (TicketRequest.TierRequest tr : request.tiers()) {
-                ticketTierRepository.save(new TicketTier(tr.name(), tr.price(), tr.totalQuantity(), savedTicket));
-            }
+        for (TicketRequest.TierRequest tr : request.tiers()) {
+            ticketTierRepository.save(new TicketTier(tr.name(), tr.price(), tr.totalQuantity(), savedTicket));
         }
 
         return new ResponseEntity<>(TicketResponse.from(reload(savedTicket.getId())), HttpStatus.CREATED);
@@ -130,8 +134,9 @@ public class TicketController {
 
     /**
      * UPDATE an event. Only its organizer (or an admin) may do this. Tiers with an id must belong to this
-     * event; tiers without an id are added. Capacity changes keep sold tickets sold and are applied
-     * atomically, so they can't race with purchases. Tiers left out of the request are not removed.
+     * event, at most once; tiers without an id are added. Capacity changes keep sold tickets sold and are
+     * applied atomically, so they can't race with purchases. Tiers left out of the request are not removed.
+     * The event's capacity is the sum of its tiers and its price the cheapest tier, so neither is set here.
      */
     @PutMapping("/{id}")
     @Transactional
@@ -147,14 +152,17 @@ public class TicketController {
             ownTiers.put(t.getId(), t);
         }
         List<TicketRequest.TierRequest> tierRequests = request.tiers() == null ? List.of() : request.tiers();
+        Set<Long> seen = new HashSet<>();
         for (TicketRequest.TierRequest tr : tierRequests) {
             if (tr.id() != null && !ownTiers.containsKey(tr.id())) {
                 throw new BusinessRuleException("Tier " + tr.id() + " does not belong to event " + id);
             }
+            if (tr.id() != null && !seen.add(tr.id())) {
+                throw new BusinessRuleException("Tier " + tr.id() + " appears more than once");
+            }
         }
 
         applyEventFields(ticket, request);
-        adjustEventCapacity(ticket, request.totalQuantity());
 
         for (TicketRequest.TierRequest tr : tierRequests) {
             if (tr.id() == null) {
@@ -169,6 +177,9 @@ public class TicketController {
                 throw new BusinessRuleException("Tier \"" + tr.name() + "\" capacity can't be lower than tickets already sold");
             }
         }
+
+        entityManager.flush();
+        ticket.setPrice(cheapest(ticketTierRepository.findByTicketId(id).stream().map(TicketTier::getPrice).toList()));
 
         return ResponseEntity.ok(TicketResponse.from(reload(id)));
     }
@@ -196,15 +207,11 @@ public class TicketController {
         ticket.setDescription(request.description());
         ticket.setVenue(request.venue());
         ticket.setEventDate(request.eventDate());
-        ticket.setPrice(request.price());
         ticket.setImageUrl(request.imageUrl());
     }
 
-    private void adjustEventCapacity(Ticket ticket, int requestedTotal) {
-        int delta = requestedTotal - Objects.requireNonNullElse(ticket.getTotalQuantity(), 0);
-        if (delta != 0 && ticketRepository.adjustCapacity(ticket.getId(), delta) == 0) {
-            throw new BusinessRuleException("Event capacity can't be lower than tickets already sold");
-        }
+    private static BigDecimal cheapest(List<BigDecimal> prices) {
+        return prices.stream().min(Comparator.naturalOrder()).orElse(BigDecimal.ZERO);
     }
 
     /** Flushes pending changes and re-reads, so responses reflect stock changed by atomic queries. */

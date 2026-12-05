@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { Html5Qrcode } from 'html5-qrcode';
 import apiClient from '../lib/client';
+import { apiErrorMessage } from '../lib/apiError';
+import type { EventSales } from '../types';
 
 interface TierFormData {
   name: string;
@@ -16,32 +18,26 @@ interface TierFormData {
   totalQuantity: string;
 }
 
-interface OrganizerSalesRow {
-  eventId: number;
-  eventName: string;
-  totalSold: number;
-  totalRevenue: number;
-  tiers: Array<{
-    tierId: number | null;
-    tierName: string;
-    sold: number;
-    revenue: number;
-  }>;
-}
+type OrganizerSalesRow = EventSales;
 
 export default function AgentDashboard() {
-  const { events = [], loading, error, createEvent, fetchMyListings } = useEventStore();
+  const events = useEventStore((s) => s.events);
+  const loading = useEventStore((s) => s.loading);
+  const error = useEventStore((s) => s.error);
+  const createEvent = useEventStore((s) => s.createEvent);
+  const fetchMyListings = useEventStore((s) => s.fetchMyListings);
   const user = useAuthStore((state) => state.user);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'events' | 'check-in'>('overview');
   const [showCreateForm, setShowCreateForm] = useState(false);
 
   // Selected event & tier state for gate operations
-  const [selectedEventId, setSelectedEventId] = useState<string | number>('');
-  const [selectedTierId, setSelectedTierId] = useState<string | number>('');
+  // Empty until the organizer picks one; until then the first event and its first tier are used.
+  const [chosenEventId, setSelectedEventId] = useState<string | number>('');
+  const [chosenTierId, setSelectedTierId] = useState<string | number>('');
 
   const [formData, setFormData] = useState({
-    eventName: '', description: '', venue: '', eventDate: '', price: '', totalQuantity: '', imageUrl: ''
+    eventName: '', description: '', venue: '', eventDate: '', imageUrl: ''
   });
 
   const [tiers, setTiers] = useState<TierFormData[]>([
@@ -100,13 +96,11 @@ export default function AgentDashboard() {
       setSalesLoading(true);
       setSalesError(null);
       try {
-        const res = await apiClient.get('/bookings/organizer-sales');
-        const data = res.data || res;
+        const { data } = await apiClient.get<EventSales[]>('/bookings/organizer-sales');
         if (!cancelled) setSales(Array.isArray(data) ? data : []);
-      } catch (err: any) {
-        console.error('Failed to load organizer sales', err);
+      } catch (err: unknown) {
         if (!cancelled) {
-          setSalesError(err.response?.data?.error || 'Failed to load sales data');
+          setSalesError(apiErrorMessage(err, 'Failed to load sales data'));
         }
       } finally {
         if (!cancelled) setSalesLoading(false);
@@ -118,23 +112,10 @@ export default function AgentDashboard() {
     return () => { cancelled = true; };
   }, [events.length]);
 
-  // Set default event and tier selection on load
-  useEffect(() => {
-    if (events && events.length > 0) {
-      if (!selectedEventId) {
-        const firstEvent = events[0];
-        setSelectedEventId(firstEvent.id);
-        if (firstEvent.tiers && firstEvent.tiers.length > 0) {
-          setSelectedTierId(firstEvent.tiers[0].id ?? '');
-        }
-      }
-    }
-  }, [events, selectedEventId]);
-
   // Update selected tier whenever selected event changes
   const handleEventChange = (eventId: string | number) => {
     setSelectedEventId(eventId);
-    const selectedEvt = events.find((e: any) => String(e.id) === String(eventId));
+    const selectedEvt = events.find((e) => String(e.id) === String(eventId));
     if (selectedEvt && selectedEvt.tiers && selectedEvt.tiers.length > 0) {
       setSelectedTierId(selectedEvt.tiers[0].id ?? '');
     } else {
@@ -142,7 +123,9 @@ export default function AgentDashboard() {
     }
   };
 
-  const currentSelectedEvent = events.find((e: any) => String(e.id) === String(selectedEventId));
+  const selectedEventId: string | number = chosenEventId || events[0]?.id || '';
+  const currentSelectedEvent = events.find((e) => String(e.id) === String(selectedEventId));
+  const selectedTierId: string | number = chosenTierId || currentSelectedEvent?.tiers?.[0]?.id || '';
 
   // ---------- Fast lookup: eventId -> sales row ----------
   const salesByEventId = new Map<number, OrganizerSalesRow>(
@@ -153,19 +136,15 @@ export default function AgentDashboard() {
   const totalRevenue = sales.reduce((sum, r) => sum + (r.totalRevenue || 0), 0);
   const totalTicketsSold = sales.reduce((sum, r) => sum + (r.totalSold || 0), 0);
 
-  const totalCapacityAllocated = (events || []).reduce((sum: number, e: any) => {
-    if (e.tiers && e.tiers.length > 0) {
-      return sum + e.tiers.reduce((tSum: number, t: any) => tSum + (t.totalQuantity || 0), 0);
-    }
-    return sum + (e.totalQuantity || 0);
-  }, 0);
+  // An event's totalQuantity is already the sum of its tiers (computed by the server).
+  const totalCapacityAllocated = (events || []).reduce((sum, e) => sum + (e.totalQuantity || 0), 0);
 
   const averageSalesPacePercentage = totalCapacityAllocated > 0
     ? (totalTicketsSold / totalCapacityAllocated) * 100
     : 0;
 
   const upcomingEventsCount = (events || []).filter(
-    (e: any) => e.eventDate && new Date(e.eventDate) > new Date()
+    (e) => e.eventDate && new Date(e.eventDate) > new Date()
   ).length;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -204,32 +183,21 @@ export default function AgentDashboard() {
         totalQuantity: parseInt(t.totalQuantity, 10),
       }));
 
-      const finalTotalCapacity = computedTotalCapacity > 0
-        ? computedTotalCapacity
-        : (parseInt(formData.totalQuantity, 10) || 0);
-
-      const finalPrice = computedStartingPrice > 0
-        ? computedStartingPrice
-        : (parseFloat(formData.price) || 0);
-
       await createEvent({
         ...formData,
         imageUrl: finalImageUrl,
-        price: finalPrice,
-        totalQuantity: finalTotalCapacity,
         eventDate: new Date(formData.eventDate).toISOString().split('.')[0],
         tiers: formattedTiers
       });
 
       setShowCreateForm(false);
-      setFormData({ eventName: '', description: '', venue: '', eventDate: '', price: '', totalQuantity: '', imageUrl: '' });
+      setFormData({ eventName: '', description: '', venue: '', eventDate: '', imageUrl: '' });
       setTiers([{ name: 'Regular', price: '', totalQuantity: '' }]);
       setFormError(null);
       fetchMyListings();
       setActiveTab('events');
-    } catch (err: any) {
-      console.error("Submission failed.", err);
-      setFormError(err.response?.data?.error || err.response?.data?.message || "Failed to publish event listing. Please try again.");
+    } catch (err: unknown) {
+      setFormError(apiErrorMessage(err, "Failed to publish event listing. Please try again."));
     }
   };
 
@@ -288,7 +256,7 @@ export default function AgentDashboard() {
     setScanStatus(result);
     setScanLoading(false);
 
-    const activeTierName = currentSelectedEvent?.tiers?.find((t: any) => String(t.id) === String(selectedTierId))?.name;
+    const activeTierName = currentSelectedEvent?.tiers?.find((t) => String(t.id) === String(selectedTierId))?.name;
 
     setRecentScans(prev => [
       { token: targetToken, time: new Date().toLocaleTimeString(), success: result.success, tier: activeTierName },
@@ -642,16 +610,13 @@ export default function AgentDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                  {(events || []).map((e: any) => {
+                  {(events || []).map((e) => {
                     const s = salesByEventId.get(e.id);
-                    const hasTiers = e.tiers && e.tiers.length > 0;
-
                     const sold = s?.totalSold ?? 0;
                     const gross = s?.totalRevenue ?? 0;
 
-                    const capacity = hasTiers
-                      ? e.tiers.reduce((sum: number, t: any) => sum + (t.totalQuantity || 0), 0)
-                      : (e.totalQuantity || 0);
+                    const eventTiers = e.tiers ?? [];
+                    const capacity = e.totalQuantity || 0;
 
                     const isSoldOut = capacity > 0 && sold >= capacity;
 
@@ -659,9 +624,9 @@ export default function AgentDashboard() {
                       <tr key={e.id} className="hover:bg-slate-50/50">
                         <td className="p-4 font-bold text-slate-900">{e.eventName}</td>
                         <td className="p-4">
-                          {hasTiers ? (
+                          {eventTiers.length > 0 ? (
                             <div className="flex flex-wrap gap-1">
-                              {e.tiers.map((tier: any) => (
+                              {eventTiers.map((tier) => (
                                 <span key={tier.id} className="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-mono">
                                   {tier.name}: Kes {tier.price}
                                 </span>
@@ -698,8 +663,9 @@ export default function AgentDashboard() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {(events || []).map((event: any) => {
-                const hasTiers = event.tiers && event.tiers.length > 0;
+              {(events || []).map((event) => {
+                const eventTiers = event.tiers ?? [];
+                const hasTiers = eventTiers.length > 0;
                 const eventSales = salesByEventId.get(event.id);
 
                 return (
@@ -729,7 +695,7 @@ export default function AgentDashboard() {
                               <Tag className="w-3 h-3" /> Configured Tier Allocation
                             </span>
                             <div className="space-y-1.5">
-                              {event.tiers.map((tier: any) => {
+                              {eventTiers.map((tier) => {
                                 const tierSales = eventSales?.tiers.find(st => st.tierId === tier.id);
                                 const total = tier.totalQuantity || 0;
                                 const sold = tierSales?.sold ?? (total - (tier.remainingQuantity ?? total));
@@ -806,7 +772,7 @@ export default function AgentDashboard() {
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-purple-500"
                 >
                   <option value="" disabled>-- Select Event --</option>
-                  {(events || []).map((evt: any) => (
+                  {(events || []).map((evt) => (
                     <option key={evt.id} value={evt.id}>
                       {evt.eventName} (#{evt.id})
                     </option>
@@ -825,7 +791,7 @@ export default function AgentDashboard() {
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-purple-500 disabled:opacity-50"
                 >
                   {currentSelectedEvent?.tiers && currentSelectedEvent.tiers.length > 0 ? (
-                    currentSelectedEvent.tiers.map((tier: any) => (
+                    currentSelectedEvent.tiers.map((tier) => (
                       <option key={tier.id} value={tier.id}>
                         {tier.name} (Kes {tier.price})
                       </option>

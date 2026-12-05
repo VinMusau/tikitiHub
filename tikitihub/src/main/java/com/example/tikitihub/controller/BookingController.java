@@ -1,5 +1,6 @@
 package com.example.tikitihub.controller;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -152,28 +153,29 @@ public class BookingController {
                 entry.put("eventId", eventId);
                 entry.put("eventName", b.getEventTicket().getEventName());
                 entry.put("totalSold", 0);
-                entry.put("totalRevenue", 0.0);
+                entry.put("totalRevenue", BigDecimal.ZERO);
                 entry.put("tiers", new ArrayList<Map<String, Object>>());
                 return entry;
             });
 
             int qty = b.getQuantity() != null ? b.getQuantity() : 1;
-            double tierPrice = 0.0;
+            BigDecimal tierPrice = BigDecimal.ZERO;
             String tierName = "General";
             Long tierId = null;
 
             if (b.getTicketTier() != null) {
-                Double price = b.getTicketTier().getPrice();
-                tierPrice = price != null ? price : 0.0;
+                BigDecimal price = b.getTicketTier().getPrice();
+                tierPrice = price != null ? price : BigDecimal.ZERO;
                 tierName = b.getTicketTier().getName();
                 tierId = b.getTicketTier().getId();
             } else if (b.getEventTicket() != null) {
-                java.math.BigDecimal price = b.getEventTicket().getPrice();
-                tierPrice = price != null ? price.doubleValue() : 0.0;
+                BigDecimal price = b.getEventTicket().getPrice();
+                tierPrice = price != null ? price : BigDecimal.ZERO;
             }
 
             eventEntry.put("totalSold", (int) eventEntry.get("totalSold") + qty);
-            eventEntry.put("totalRevenue", (double) eventEntry.get("totalRevenue") + (qty * tierPrice));
+            BigDecimal lineRevenue = tierPrice.multiply(BigDecimal.valueOf(qty));
+            eventEntry.put("totalRevenue", ((BigDecimal) eventEntry.get("totalRevenue")).add(lineRevenue));
 
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> tiers = (List<Map<String, Object>>) eventEntry.get("tiers");
@@ -191,12 +193,12 @@ public class BookingController {
                 tierEntry.put("tierId", tierId);
                 tierEntry.put("tierName", tierName);
                 tierEntry.put("sold", 0);
-                tierEntry.put("revenue", 0.0);
+                tierEntry.put("revenue", BigDecimal.ZERO);
                 tiers.add(tierEntry);
             }
 
             tierEntry.put("sold", (int) tierEntry.get("sold") + qty);
-            tierEntry.put("revenue", (double) tierEntry.get("revenue") + (qty * tierPrice));
+            tierEntry.put("revenue", ((BigDecimal) tierEntry.get("revenue")).add(lineRevenue));
         }
 
         return ResponseEntity.ok(new ArrayList<>(eventMap.values()));

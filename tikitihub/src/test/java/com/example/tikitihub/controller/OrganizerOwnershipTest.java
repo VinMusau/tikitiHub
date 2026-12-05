@@ -102,7 +102,7 @@ class OrganizerOwnershipTest {
         assertThat(res.getStatus()).isEqualTo(403);
         Ticket reloaded = ticketRepo.findById(ownersEvent.getId()).orElseThrow();
         assertThat(reloaded.getEventName()).isEqualTo("Owner's Gig");
-        assertThat(tierRepo.findById(ownersTier.getId()).orElseThrow().getPrice()).isEqualTo(1000.0);
+        assertThat(tierRepo.findById(ownersTier.getId()).orElseThrow().getPrice()).isEqualByComparingTo("1000");
     }
 
     @Test
@@ -128,7 +128,7 @@ class OrganizerOwnershipTest {
         assertThat(res.getStatus()).isEqualTo(200);
         assertThat(ticketRepo.findById(ownersEvent.getId()).orElseThrow().getEventName()).isEqualTo("Renamed Gig");
         TicketTier tier = tierRepo.findById(ownersTier.getId()).orElseThrow();
-        assertThat(tier.getPrice()).isEqualTo(1200.0);
+        assertThat(tier.getPrice()).isEqualByComparingTo("1200");
         assertThat(tier.getTotalQuantity()).isEqualTo(15);
         assertThat(tier.getRemainingQuantity()).as("15 capacity - 3 sold").isEqualTo(12);
     }
@@ -167,7 +167,7 @@ class OrganizerOwnershipTest {
         assertThat(res.getStatus()).isEqualTo(400);
         TicketTier untouched = tierRepo.findById(othersTier.getId()).orElseThrow();
         assertThat(untouched.getName()).isEqualTo("Regular");
-        assertThat(untouched.getPrice()).isEqualTo(500.0);
+        assertThat(untouched.getPrice()).isEqualByComparingTo("500");
         assertThat(tierRepo.findByTicketId(othersEvent.getId())).hasSize(1);
     }
 
@@ -252,8 +252,6 @@ class OrganizerOwnershipTest {
         t.setVenue("Venue");
         t.setEventDate(LocalDateTime.now().plusDays(10));
         t.setPrice(BigDecimal.valueOf(100));
-        t.setTotalQuantity(100);
-        t.setRemainingQuantity(100);
         t.setStatus(TicketStatus.UPCOMING);
         t.setOrganizer(organizer);
         return ticketRepo.save(t);
@@ -263,7 +261,7 @@ class OrganizerOwnershipTest {
         TicketTier tier = new TicketTier();
         tier.setTicket(event);
         tier.setName(name);
-        tier.setPrice(price);
+        tier.setPrice(BigDecimal.valueOf(price));
         tier.setTotalQuantity(qty);
         tier.setRemainingQuantity(qty);
         return tierRepo.save(tier);

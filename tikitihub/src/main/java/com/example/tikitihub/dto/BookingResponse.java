@@ -29,7 +29,7 @@ public record BookingResponse(
 
         BigDecimal price = null;
         if (tier != null && tier.getPrice() != null) {
-            price = BigDecimal.valueOf(tier.getPrice());
+            price = tier.getPrice();
         } else if (t != null && t.getPrice() != null) {
             price = t.getPrice();
         }

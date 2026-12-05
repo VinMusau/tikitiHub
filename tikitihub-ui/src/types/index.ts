@@ -1,12 +1,13 @@
+// Field names mirror the backend DTOs (com.example.tikitihub.dto / AuthController). Money arrives as JSON
+// numbers from BigDecimal; the UI only displays it, the server computes it.
+
+/** The profile returned by POST /auth/login. */
 export interface User {
-  id: number;
   email: string;
-  fullName: string;
-  password?: string;
-  role: 'USER' | 'ORGANIZER' | 'AGENT' | 'ADMIN' | 'ROLE_USER' | 'ROLE_ORGANIZER' | 'ROLE_AGENT' | 'ROLE_ADMIN' | string;
-  createdAt?: string;
+  role: 'ROLE_CUSTOMER' | 'ROLE_AGENT' | 'ROLE_ADMIN' | string;
 }
 
+/** TicketResponse.TierSummary */
 export interface TicketTier {
   id?: number;
   name: string;
@@ -15,89 +16,94 @@ export interface TicketTier {
   remainingQuantity?: number;
 }
 
+export interface OrganizerSummary {
+  id: number;
+  email: string;
+  fullName: string;
+  role: string;
+}
+
+/** TicketResponse. price is the cheapest tier; quantities are sums over the tiers. */
 export interface Event {
   id: number;
   eventName: string;
-  title?: string;
   description: string;
   venue: string;
-  eventDate: string;  // ISO date string
+  eventDate: string; // ISO local date-time
   totalQuantity: number;
   remainingQuantity: number;
   price: number;
-  imageUrl?: string;
-  status: 'UPCOMING' | 'ONGOING' | 'CANCELLED' | 'SOLD_OUT';
-  createdAt?: string;
-  updatedAt?: string;
+  imageUrl?: string | null;
+  status: 'UPCOMING' | 'SOLD_OUT' | 'EXPIRED' | 'CANCELLED';
+  organizer?: OrganizerSummary | null;
   tiers?: TicketTier[];
+  createdAt?: string;
 }
 
-export interface Order {
+/** TicketRequest.TierRequest. id only on update, to change an existing tier. */
+export interface TierRequest {
+  id?: number;
+  name: string;
+  price: number;
+  totalQuantity: number;
+}
+
+/** TicketRequest. No price or stock: the server derives both from the tiers. */
+export interface EventRequest {
+  eventName: string;
+  description: string;
+  venue: string;
+  eventDate: string;
+  imageUrl?: string | null;
+  tiers: TierRequest[];
+}
+
+/** BookingResponse */
+export interface Booking {
   id: number;
-  userId: number;
-  eventId: number;
+  eventId: number | null;
+  eventName: string | null;
+  venue: string | null;
+  eventDate: string | null;
+  imageUrl?: string | null;
+  tierId: number | null;
+  tierName: string | null;
+  tierPrice: number | null;
   quantity: number;
-  totalPrice: number;
-  orderDate: string;
-  status: 'PENDING' | 'PAID' | 'CANCELLED' | 'REFUNDED';
-  tickets?: Ticket[];
-  event?: Event;
-  user?: User;
+  qrRedemptionToken: string;
+  status: 'PURCHASED' | 'REDEEMED' | string;
+  createdAt: string;
+  scannedAt?: string | null;
 }
 
-export interface Ticket {
-  id: number;
-  orderId: number;
-  ticketCode: string;
-  qrCodeUrl?: string;
-  seatSection?: string;
-  seatRow?: string;
-  seatNumber?: string;
-  isUsed: boolean;
-  order?: Order;
+/** PricingService.Quote — exactly what an STK push for this tier and quantity will charge. */
+export interface PriceQuote {
+  unitPrice: number;
+  quantity: number;
+  subtotal: number;
+  feePercent: number;
+  fee: number;
+  total: number;
 }
 
-export interface LoginRequest {
-  email: string;
-  password: string;
+/** GET /bookings/organizer-sales */
+export interface TierSales {
+  tierId: number | null;
+  tierName: string;
+  sold: number;
+  revenue: number;
+}
+
+export interface EventSales {
+  eventId: number;
+  eventName: string;
+  totalSold: number;
+  totalRevenue: number;
+  tiers: TierSales[];
 }
 
 export interface RegisterRequest {
   email: string;
   password: string;
   fullName: string;
-}
-
-export interface AuthResponse {
-  user: User;
-  token: string;
-}
-
-export interface CreateEventRequest {
-  title?: string;
-  eventName?: string;
-  description: string;
-  venue: string;
-  eventDate: string;
-  totalTickets?: number;
-  totalQuantity?: number;
-  price: number;
-  imageUrl?: string;
-  tiers?: TicketTier[];
-}
-
-export interface UpdateEventRequest extends Partial<CreateEventRequest> {
-  id: number;
-}
-
-export interface CreateOrderRequest {
-  eventId: number;
-  quantity: number;
-  paymentMethod?: string;
-}
-
-export interface ApiError {
-  message: string;
-  status: number;
-  errors?: Record<string, string[]>;
 }

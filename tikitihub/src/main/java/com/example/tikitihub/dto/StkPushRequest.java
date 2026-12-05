@@ -9,6 +9,8 @@ import jakarta.validation.constraints.Positive;
 
 public class StkPushRequest {
 
+    public static final int MAX_QUANTITY = 100;
+
     @NotBlank(message = "phone is required")
     @Pattern(
         regexp = "^(\\+?254|0)[17]\\d{8}$",
@@ -22,7 +24,7 @@ public class StkPushRequest {
 
     @NotNull(message = "quantity is required")
     @Min(value = 1, message = "quantity must be at least 1")
-    @Max(value = 100, message = "quantity cannot exceed 100")
+    @Max(value = MAX_QUANTITY, message = "quantity cannot exceed 100")
     private Integer quantity;
 
     public String getPhone() { return phone; }

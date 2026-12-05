@@ -67,8 +67,6 @@ class DirectBookingRemovedTest {
         ticket.setVenue("Test Venue");
         ticket.setEventDate(LocalDateTime.now().plusDays(3));
         ticket.setPrice(BigDecimal.valueOf(1000));
-        ticket.setTotalQuantity(10);
-        ticket.setRemainingQuantity(10);
         ticket.setStatus(TicketStatus.UPCOMING);
         ticket.setOrganizer(organizer);
         ticket = ticketRepo.save(ticket);
@@ -76,7 +74,7 @@ class DirectBookingRemovedTest {
         TicketTier tier = new TicketTier();
         tier.setTicket(ticket);
         tier.setName("VIP");
-        tier.setPrice(1000.0);
+        tier.setPrice(BigDecimal.valueOf(1000));
         tier.setTotalQuantity(10);
         tier.setRemainingQuantity(10);
         savedTier = tierRepo.save(tier);

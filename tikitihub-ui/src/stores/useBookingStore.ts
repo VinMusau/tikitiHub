@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import apiClient from '../lib/client';
+import { apiErrorMessage } from '../lib/apiError';
+import type { Booking } from '../types';
 
 export interface ScanResponse {
   success: boolean;
@@ -7,11 +9,11 @@ export interface ScanResponse {
 }
 
 interface BookingState {
-  bookings: any[];
+  bookings: Booking[];
   loading: boolean;
   error: string | null;
   fetchUserBookings: () => Promise<void>;
-  redeemTicketGateScan: (payload: {qrRedemptionToken: string; eventId: string | number}) => Promise<ScanResponse>;
+  redeemTicketGateScan: (payload: { qrRedemptionToken: string; eventId: string | number }) => Promise<ScanResponse>;
 }
 
 export const useBookingStore = create<BookingState>((set) => ({
@@ -22,23 +24,19 @@ export const useBookingStore = create<BookingState>((set) => ({
   fetchUserBookings: async () => {
     set({ loading: true, error: null });
     try {
-      const response = await apiClient.get("/bookings/my-bookings");
-      const data = response.data || response;
+      const { data } = await apiClient.get<Booking[]>('/bookings/my-bookings');
       set({ bookings: data, loading: false });
-    } catch (err: any) {
-      console.error("Store error fetching bookings:", err);
-      set({ error: "Failed to sync your tickets", loading: false });
+    } catch (error: unknown) {
+      set({ error: apiErrorMessage(error, 'Failed to sync your tickets'), loading: false });
     }
   },
 
-  redeemTicketGateScan: async (payload: {qrRedemptionToken: string; eventId: string | number;}) => {
+  redeemTicketGateScan: async (payload) => {
     try {
-      const response = await apiClient.post("/bookings/redeem", payload);
-      return { success: true, message: response.data.message };
-    } catch (error: any) {
-      const errorMessage =
-        error.response?.data?.error || error.response?.data?.message || "Scan verification failed.";
-      return { success: false, message: errorMessage };
+      const { data } = await apiClient.post<{ message: string }>('/bookings/redeem', payload);
+      return { success: true, message: data.message };
+    } catch (error: unknown) {
+      return { success: false, message: apiErrorMessage(error, 'Scan verification failed.') };
     }
-  }
+  },
 }));

@@ -67,7 +67,7 @@ public record TicketResponse(
     public record TierSummary(
             Long id,
             String name,
-            Double price,
+            BigDecimal price,
             Integer remainingQuantity,
             Integer totalQuantity
     ) {

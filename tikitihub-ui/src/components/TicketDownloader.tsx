@@ -14,7 +14,7 @@ interface BookingData {
     email: string;
   };
   eventTicket: {
-    id: number;
+    id: number | null;
     title: string;
     price: number;
   };
@@ -27,23 +27,16 @@ interface TicketDownloaderProps {
 export const TicketDownloader: React.FC<TicketDownloaderProps> = ({ booking }) => {
   const ticketRef = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
-  const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
-  const [qrError, setQrError] = useState<string | null>(null);
+  // The generated QR is remembered with the token it was made for, so a stale result is never shown.
+  const [qr, setQr] = useState<{ token: string; url?: string; error?: string } | null>(null);
+  const token = booking.qrRedemptionToken;
 
   useEffect(() => {
-    // Reset state whenever the token changes
-    setQrCodeDataUrl('');
-    setQrError(null);
-
-    if (!booking.qrRedemptionToken) {
-      setQrError('No redemption token was issued for this pass.');
-      return;
-    }
-
+    if (!token) return;
     let cancelled = false;
 
     QRCode.toDataURL(
-      booking.qrRedemptionToken,
+      token,
       {
         margin: 1,
         width: 250,
@@ -55,21 +48,23 @@ export const TicketDownloader: React.FC<TicketDownloaderProps> = ({ booking }) =
       }
     )
       .then((url) => {
-        if (!cancelled) setQrCodeDataUrl(url);
+        if (!cancelled) setQr({ token, url });
       })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        console.error('QR generation failed:', err);
-        setQrError(
-          'The QR code could not be generated. Please use the redemption token below.'
-        );
+      .catch(() => {
+        if (!cancelled) {
+          setQr({ token, error: 'The QR code could not be generated. Please use the redemption token below.' });
+        }
       });
 
     // Cleanup: if component unmounts or token changes before QR is ready, drop the result
     return () => {
       cancelled = true;
     };
-  }, [booking.qrRedemptionToken]);
+  }, [token]);
+
+  const currentQr = qr?.token === token ? qr : null;
+  const qrCodeDataUrl = currentQr?.url ?? '';
+  const qrError = !token ? 'No redemption token was issued for this pass.' : currentQr?.error ?? null;
 
   const downloadPDF = async () => {
     if (!ticketRef.current) return;

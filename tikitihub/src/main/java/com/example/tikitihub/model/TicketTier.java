@@ -1,5 +1,7 @@
 package com.example.tikitihub.model;
 
+import java.math.BigDecimal;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import org.hibernate.annotations.DynamicUpdate;
@@ -29,8 +31,9 @@ public class TicketTier {
     @Column(nullable = false)
     private String name; 
 
+    /** Exact money. Maps to DECIMAL(38,2), the same as {@link Ticket#getPrice()}. */
     @Column(nullable = false)
-    private Double price;
+    private BigDecimal price;
 
     @Column(nullable = false)
     private Integer totalQuantity;
@@ -52,7 +55,7 @@ public class TicketTier {
 
     public TicketTier() {}
 
-    public TicketTier(String name, Double price, Integer totalQuantity, Ticket ticket) {
+    public TicketTier(String name, BigDecimal price, Integer totalQuantity, Ticket ticket) {
         this.name = name;
         this.price = price;
         this.totalQuantity = totalQuantity;
