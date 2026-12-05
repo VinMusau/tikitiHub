@@ -476,7 +476,7 @@ It can't use a JWT because Safaricom calls it, so instead it requires `MPESA_CAL
 - Configure a transactional SMTP provider (Postmark, SendGrid, AWS SES).
 - Set up automated MySQL backups and test restoring them.
 - Add uptime monitoring and alert on `ERROR`-level logs from `com.example.tikitihub`.
-- Production runs `ddl-auto=validate`: startup fails if the schema doesn't match the entities, and nothing is altered automatically. Create the schema once (e.g. start a `dev` instance against the empty DB, or apply its DDL), and apply later column changes by hand until a migration tool (Flyway/Liquibase) is added. Upgrade scripts live in `tikitihub/db/`; a database created before tier-only stock needs `upgrade-tier-stock-and-decimal-prices.sql`.
+- The schema is managed by Flyway: on startup it applies any new scripts in `tikitihub/src/main/resources/db/migration/`, then Hibernate validates the result and refuses to start on a mismatch. An empty database is built from `V1__baseline.sql`. A database created before Flyway is adopted at version 1 without running anything — **if it predates tier-only stock, apply `tikitihub/db/upgrade-tier-stock-and-decimal-prices.sql` first**, or startup fails validation. The database user needs `CREATE`, `ALTER`, `INDEX` and `REFERENCES` on the schema.
 - Set `DB_URL` with `sslMode=VERIFY_IDENTITY` (and the DB's CA in a truststore) for a remote database. The default already refuses unencrypted connections.
 - Set `CORS_ALLOWED_ORIGINS` to the exact frontend origin(s).
 - See `SECURITY.md` for vulnerability disclosure.
@@ -488,7 +488,7 @@ It can't use a JWT because Safaricom calls it, so instead it requires `MPESA_CAL
 - Spring Boot 4.0 reorganized the test-autoconfigure packages: `@AutoConfigureMockMvc` lives in `org.springframework.boot.webmvc.test.autoconfigure`. Security and HTTP-behaviour tests use MockMvc so the filter chain is exercised.
 - Lombok on JDK 21+ requires 1.18.36 or newer. The `build.gradle` pins it explicitly.
 - `@Async` requires `@EnableAsync` on the main application class to actually run on a background thread.
-- Schema: the `dev` profile uses `ddl-auto=update`; the default (production) profile uses `validate` and never changes the schema. A new column needs manual SQL in production until migrations are added.
+- Schema: every profile builds the schema with Flyway and Hibernate only validates it (tests too, on H2). To change an entity, add `V<n>__description.sql` under `src/main/resources/db/migration/` in the same PR; never edit a released migration. The tests fail if the entities and migrations disagree.
 - MySQL row locking: the atomic decrement relies on InnoDB row-level locks.
 - M-Pesa sandbox phone numbers: the Daraja sandbox only accepts a short list of test MSISDNs from your app's dashboard.
 

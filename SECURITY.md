@@ -158,7 +158,6 @@ For context, here's what the current codebase does to reduce risk. If you find a
 
 Documented here so they're not accidentally reported as new findings:
 
-- **No schema migrations yet** — production uses `ddl-auto=validate` (never alters the schema) and only the `dev` profile auto-updates. Schema changes are applied by hand until Flyway/Liquibase is added.
 - **Rate limiting covers auth only, in memory** — `/api/auth/login` is limited per IP and per account, and `/api/auth/register` per IP. Limits are per instance and reset on restart. Other endpoints (stk-push, bookings) aren't throttled yet. Per-IP limits are deliberately generous because many Kenyan mobile users share an IP through carrier NAT.
 - **No CSRF tokens** — intentional, since the API is stateless and JWT is sent via `Authorization` header (not cookies). If cookie-based auth is ever added, this needs revisiting.
 - **JWT has no revocation list** — logging out doesn't invalidate a token until it expires (default 8h, `JWT_EXPIRATION_MS`). Disabling or locking an account does cut off its tokens immediately, and roles are re-read from the database on every request. Tokens are stored in `localStorage`, so an XSS bug could steal one; moving to an httpOnly cookie would need CSRF protection and is not done yet.

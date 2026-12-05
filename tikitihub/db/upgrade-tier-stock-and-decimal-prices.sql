@@ -1,5 +1,7 @@
 -- Upgrade an existing production database for "tiers own stock, exact prices".
 -- Production runs ddl-auto=validate, so the app won't start until this has been applied.
+-- Needed only by databases created before this change. Apply it BEFORE the first release with Flyway:
+-- Flyway adopts an existing database as version 1 (the post-upgrade schema) without checking it.
 -- Run it once, with the old version stopped, after taking a backup. Tested on MySQL 8.4.
 
 -- 1. Check first: events without tiers show 0 tickets after the upgrade (they couldn't be bought before

@@ -25,7 +25,15 @@ class ProductionConfigTest {
     void schemaIsValidatedNotRewrittenOnStartup() throws IOException {
         assertThat(main().getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
         assertThat(dev().getProperty("spring.jpa.hibernate.ddl-auto"))
-                .as("local development keeps auto-update").isEqualTo("update");
+                .as("dev builds its schema from the same migrations as production").isEqualTo("validate");
+    }
+
+    @Test
+    void existingDatabasesAreAdoptedAtTheBaselineNotRebuilt() throws IOException {
+        assertThat(main().getProperty("spring.flyway.baseline-on-migrate")).isEqualTo("true");
+        assertThat(main().getProperty("spring.flyway.baseline-version")).isEqualTo("1");
+        assertThat(main().getProperty("spring.flyway.clean-disabled", "true"))
+                .as("clean would drop every table").isEqualTo("true");
     }
 
     @Test
