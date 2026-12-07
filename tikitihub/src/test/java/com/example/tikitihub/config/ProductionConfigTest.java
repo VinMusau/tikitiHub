@@ -37,6 +37,12 @@ class ProductionConfigTest {
     }
 
     @Test
+    void sessionCookieIsHttpsOnlyByDefault() throws IOException {
+        assertThat(effective(main().getProperty("app.auth.cookie.secure"))).isEqualTo("true");
+        assertThat(dev().getProperty("app.auth.cookie.secure")).as("dev must not turn it off for everyone").isNull();
+    }
+
+    @Test
     void databaseConnectionRequiresTls() throws IOException {
         String url = effective(main().getProperty("spring.datasource.url"));
         assertThat(url).doesNotContain("useSSL=false");

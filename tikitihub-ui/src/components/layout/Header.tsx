@@ -6,8 +6,10 @@ import Button from '../common/Button';
 
 export default function Header() {
   const navigate = useNavigate();
-  const { isAuthenticated, user, logout } = useAuthStore();
-  const { items } = useCartStore();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
+  const items = useCartStore((s) => s.items);
 
   const cartCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const isAgent = user?.role === 'ROLE_AGENT';
@@ -86,7 +88,7 @@ export default function Header() {
                 <Button 
                   variant="outline" 
                   size="sm" 
-                  onClick={() => { logout(); navigate('/login'); }}
+                  onClick={() => { void logout().then(() => navigate('/login')); }}
                   className="flex items-center gap-1 text-slate-500 border-slate-200 hover:bg-slate-50"
                 >
                   <LogOut className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Logout</span>

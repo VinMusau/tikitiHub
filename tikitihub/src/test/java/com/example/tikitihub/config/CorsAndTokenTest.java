@@ -41,12 +41,12 @@ class CorsAndTokenTest {
     // ---------------------------------------------------------------- CORS
 
     @Test
-    void preflightFromAllowedOriginIsAllowedWithoutCredentials() throws Exception {
+    void preflightFromAllowedOriginIsAllowedWithCredentials() throws Exception {
         MockHttpServletResponse res = preflight(ALLOWED);
 
         assertThat(res.getHeader("Access-Control-Allow-Origin")).isEqualTo(ALLOWED);
         assertThat(res.getHeader("Access-Control-Allow-Credentials"))
-                .as("auth is a bearer header, not a cookie, so browsers needn't send credentials").isNull();
+                .as("the session is a cookie, so the frontend's origin must be allowed to send it").isEqualTo("true");
     }
 
     @Test
@@ -97,7 +97,7 @@ class CorsAndTokenTest {
     }
 
     private int myBookings(String token) throws Exception {
-        return mockMvc.perform(get("/api/bookings/my-bookings").header("Authorization", "Bearer " + token))
+        return mockMvc.perform(get("/api/bookings/my-bookings").cookie(new jakarta.servlet.http.Cookie("tikiti_session", token)))
                 .andReturn().getResponse().getStatus();
     }
 }

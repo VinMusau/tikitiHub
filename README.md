@@ -42,7 +42,7 @@ An event ticketing platform for the Kenyan market. Organizers publish events wit
 
 ### Platform
 
-- JWT-based stateless authentication
+- Stateless JWT sessions in an HttpOnly cookie, with CSRF protection
 - Atomic inventory decrement (no overselling under concurrent load)
 - Idempotent M-Pesa callback processing (Safaricom retries are safe)
 - Role-based access control (`ROLE_CUSTOMER` / `ROLE_AGENT` / `ROLE_ADMIN`)
@@ -282,19 +282,20 @@ open build/reports/tests/test/index.html
 
 ## API Overview
 
-All endpoints are prefixed with `/api`. Authenticated endpoints use:
+All endpoints are prefixed with `/api`. Signing in sets an HttpOnly `tikiti_session` cookie that the browser sends on later calls (the frontend's Axios client uses `withCredentials`). Page scripts never see the token, and an `Authorization` header is not accepted.
 
-```text
-Authorization: Bearer <jwt>
-```
+A `POST`/`PUT`/`DELETE` that carries the session cookie also needs an `X-XSRF-TOKEN` header with a token from `GET /auth/csrf`. Otherwise it gets `403` with `"type": "CsrfError"`. `lib/client.ts` handles this, fetching a fresh token and retrying once if one goes stale.
 
 ### Authentication
 
 | Method | Path | Access | Description |
 |---|---|---|---|
 | `POST` | `/auth/register` | Public, rate-limited per IP | Create account (unverified). Same `201` reply whether or not the email already exists |
-| `POST` | `/auth/login` | Public, rate-limited per IP and per account | Exchange credentials for JWT. Unknown email and wrong password both return the same `401`; `403` (unverified) only after a correct password; `429` with `Retry-After` when throttled |
+| `POST` | `/auth/login` | Public, rate-limited per IP and per account | Sets the session cookie and returns the user's `email` and `role` (never the token). Unknown email and wrong password both return the same `401`; `403` (unverified) only after a correct password; `429` with `Retry-After` when throttled |
 | `GET` | `/auth/verify?token=` | Public | Activate account from email link. Single-use; an unknown or used token returns `400` |
+| `GET` | `/auth/me` | Signed in | The session's user (`email`, `role`). The frontend checks it on load |
+| `POST` | `/auth/logout` | Public (CSRF token needed when signed in) | Clears the session cookie |
+| `GET` | `/auth/csrf` | Public | A CSRF token for `X-XSRF-TOKEN`; also sets its HttpOnly `XSRF-TOKEN` cookie |
 
 ### Events / Tickets
 
@@ -410,7 +411,9 @@ This prevents `LazyInitializationException` on serialization and eliminates a cl
 
 ### Stateless authentication
 
-No sessions — every request carries a JWT.
+There are no server-side sessions. Every request carries a JWT, sent in the `tikiti_session` cookie. That cookie is `HttpOnly` (so an XSS bug can't read it), `Secure`, `SameSite=Strict` and scoped to `/api`, and it lasts as long as the token (`JWT_EXPIRATION_MS`).
+
+Because the browser attaches the cookie by itself, writes made with it are CSRF-protected. Spring's double-submit check compares the `X-XSRF-TOKEN` header with an `XSRF-TOKEN` cookie, which is HttpOnly as well: the page gets the header value from `GET /api/auth/csrf`. Requests without the session cookie (login, register, the M-Pesa callback) carry no ambient credentials and skip the check.
 
 Expired, tampered, or malformed tokens are caught inside `JwtAuthenticationFilter` and produce a clean `401` via `authenticationEntryPoint` instead of a `500`.
 
@@ -454,11 +457,11 @@ Invalid email or password
 
 ### CORS
 
-Configured by `CORS_ALLOWED_ORIGINS`, supporting wildcard subdomain patterns via `setAllowedOriginPatterns`.
+Configured by `CORS_ALLOWED_ORIGINS`, supporting wildcard subdomain patterns via `setAllowedOriginPatterns`. Credentials are allowed, because the session is a cookie. That's why startup refuses `*` and wildcard hosts: only the listed origins may make credentialed calls.
 
 ### JWT
 
-HS256 with 24-hour expiry. The secret must be at least 32 bytes base64-encoded; 64 bytes are recommended.
+HS256 with an 8-hour expiry by default (`JWT_EXPIRATION_MS`), carried in the HttpOnly session cookie. The secret must be at least 32 bytes base64-encoded; 64 bytes are recommended.
 
 ### M-Pesa callback
 
@@ -470,6 +473,7 @@ It can't use a JWT because Safaricom calls it, so instead it requires `MPESA_CAL
 - Set `SPRING_PROFILES_ACTIVE=prod` (or leave it unset). **Never `dev`**: it turns on ngrok, auto-verifies test accounts and logs SQL bind values.
 - Change `MPESA_BASE_URL` to `https://api.safaricom.co.ke`.
 - Replace `FRONTEND_URL` and `MPESA_CALLBACK_URL` with real domain names (no ngrok).
+- Serve the frontend and the API from the **same site**, e.g. `tikitihub.example` and `api.tikitihub.example`, or one host. The session cookie is `SameSite=Strict`, so a frontend on a different registrable domain can never send it. Keep `AUTH_COOKIE_SECURE` at its default (`true`).
 - Serve the backend over HTTPS.
 - Behind a reverse proxy or load balancer, set `server.forward-headers-strategy=native` so rate limits see the real client IP rather than the proxy's.
 - Auth rate limits are in-memory, so they're per instance and reset on restart. Tune them with `app.rate-limit.*` (see `application.properties`). Running several instances needs a shared store such as Redis.
