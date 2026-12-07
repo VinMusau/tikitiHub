@@ -35,6 +35,7 @@ import jakarta.validation.constraints.Positive;
 
 import com.example.tikitihub.exception.ResourceNotFoundException;
 import com.example.tikitihub.exception.UnauthorizedException;
+import com.example.tikitihub.security.PurchaseRateLimits;
 import com.example.tikitihub.service.EventAccessService;
 
 @RestController
@@ -45,15 +46,18 @@ public class BookingController {
     private final UserRepository userRepository;
     private final TicketRepository ticketRepository;
     private final EventAccessService eventAccess;
+    private final PurchaseRateLimits rateLimits;
 
     public BookingController(BookingRepository bookingRepository,
                              UserRepository userRepository,
                              TicketRepository ticketRepository,
-                             EventAccessService eventAccess) {
+                             EventAccessService eventAccess,
+                             PurchaseRateLimits rateLimits) {
         this.bookingRepository = bookingRepository;
         this.userRepository = userRepository;
         this.ticketRepository = ticketRepository;
         this.eventAccess = eventAccess;
+        this.rateLimits = rateLimits;
     }
 
     public static class GateScanRequest {
@@ -85,12 +89,13 @@ public class BookingController {
     /**
      * Gate scan. The scanner must manage the event being scanned for (its organizer or an admin), and the
      * PURCHASED -> REDEEMED flip is a single conditional UPDATE, so two gates scanning the same QR at the
-     * same moment can't both let it in.
+     * same moment can't both let it in. Failed scans are rate limited per scanner (see PurchaseRateLimits).
      */
     @PostMapping("/redeem")
     @Transactional
     public ResponseEntity<?> redeemTicket(@Valid @RequestBody GateScanRequest request,
                                           @AuthenticationPrincipal UserDetails caller) {
+        rateLimits.checkScanAllowed(caller.getUsername());
         Long eventId = request.getEventId();
         Ticket event = ticketRepository.findById(eventId)
                 .orElseThrow(() -> new ResourceNotFoundException("Event " + eventId + " not found"));
@@ -98,10 +103,12 @@ public class BookingController {
 
         Booking booking = bookingRepository.findByQrRedemptionToken(request.getQrRedemptionToken()).orElse(null);
         if (booking == null) {
+            rateLimits.recordFailedScan(caller.getUsername());
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "INVALID QR CODE"));
         }
 
         if (booking.getEventTicket() == null || !booking.getEventTicket().getId().equals(eventId)) {
+            rateLimits.recordFailedScan(caller.getUsername());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body(Map.of("error", "WRONG EVENT GATE! This ticket is registered for a different event."));
         }

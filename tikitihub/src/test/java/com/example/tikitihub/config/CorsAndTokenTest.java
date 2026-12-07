@@ -50,6 +50,15 @@ class CorsAndTokenTest {
     }
 
     @Test
+    void retryAfterIsReadableByTheFrontend() throws Exception {
+        MockHttpServletResponse res = mockMvc.perform(get("/api/tickets").header("Origin", ALLOWED))
+                .andReturn().getResponse();
+
+        assertThat(res.getHeader("Access-Control-Expose-Headers"))
+                .as("the UI reads Retry-After to say how long to wait after a 429").contains("Retry-After");
+    }
+
+    @Test
     void preflightFromOtherOriginsIsRefused() throws Exception {
         assertThat(preflight("https://evil.example").getHeader("Access-Control-Allow-Origin")).isNull();
         assertThat(preflight("http://localhost:9999").getHeader("Access-Control-Allow-Origin")).isNull();

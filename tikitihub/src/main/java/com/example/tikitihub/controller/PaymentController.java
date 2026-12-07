@@ -43,6 +43,7 @@ import com.example.tikitihub.dto.StkPushRequest;
 import com.example.tikitihub.exception.ResourceNotFoundException;
 import com.example.tikitihub.exception.UnauthorizedException;
 import com.example.tikitihub.exception.BusinessRuleException;
+import com.example.tikitihub.security.PurchaseRateLimits;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -66,6 +67,7 @@ public class PaymentController {
     private final EmailService emailService;
     private final MpesaProperties mpesaProperties;
     private final PricingService pricingService;
+    private final PurchaseRateLimits rateLimits;
 
     public PaymentController(
             MpesaService mpesaService,
@@ -75,7 +77,8 @@ public class PaymentController {
             TicketTierRepository ticketTierRepository,
             EmailService emailService,
             MpesaProperties mpesaProperties,
-            PricingService pricingService) {
+            PricingService pricingService,
+            PurchaseRateLimits rateLimits) {
         this.mpesaService = mpesaService;
         this.transactionRepository = transactionRepository;
         this.bookingRepository = bookingRepository;
@@ -84,6 +87,7 @@ public class PaymentController {
         this.emailService = emailService;
         this.mpesaProperties = mpesaProperties;
         this.pricingService = pricingService;
+        this.rateLimits = rateLimits;
     }
 
     /** What an STK push for this tier and quantity would charge. The checkout page shows this, never its own sums. */
@@ -105,6 +109,8 @@ public class PaymentController {
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         String currentUserEmail = authentication.getName();
+        // Before any lookup or Daraja call; only requests that passed validation count.
+        rateLimits.acquireStkPush(currentUserEmail, phone);
         User buyer = userRepository.findByEmail(currentUserEmail)
                 .orElseThrow(() -> new UnauthorizedException("Buyer account profile not found"));
 

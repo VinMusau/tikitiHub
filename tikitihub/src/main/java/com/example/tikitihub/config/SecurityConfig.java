@@ -157,6 +157,8 @@ public class SecurityConfig {
         configuration.setAllowedOriginPatterns(allowedOrigins.stream().map(String::trim).toList());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
+        // Not CORS-safelisted, so the frontend can only read it (to say how long to wait after a 429) if exposed.
+        configuration.setExposedHeaders(List.of("Retry-After"));
         // The session is a cookie, so the frontend's origin must be allowed to send credentials. Safe only
         // because validateAllowedOrigins refuses wildcard hosts: exactly the listed origins get this.
         configuration.setAllowCredentials(true);
