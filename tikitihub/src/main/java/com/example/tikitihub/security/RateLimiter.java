@@ -53,6 +53,24 @@ public class RateLimiter {
         if (w.count().incrementAndGet() <= limit) {
             return 0;
         }
+        return secondsLeft(w, now);
+    }
+
+    /**
+     * Like {@link #tryAcquire} but records nothing: returns 0 if {@code key} has fewer than {@code limit}
+     * attempts in its current window, otherwise the seconds until that window resets. Pair it with
+     * {@code tryAcquire} to limit only some outcomes (e.g. failures) while blocking every attempt once over.
+     */
+    public long retryAfter(String key, int limit) {
+        long now = clock.millis();
+        Window w = windows.get(key);
+        if (w == null || w.expiredAt(now) || w.count().get() < limit) {
+            return 0;
+        }
+        return secondsLeft(w, now);
+    }
+
+    private static long secondsLeft(Window w, long now) {
         long remainingMillis = w.startMillis() + w.lengthMillis() - now;
         return Math.max(1, (remainingMillis + 999) / 1000);
     }

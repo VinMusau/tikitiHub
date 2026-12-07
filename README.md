@@ -314,7 +314,7 @@ A `POST`/`PUT`/`DELETE` that carries the session cookie also needs an `X-XSRF-TO
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| `POST` | `/bookings/redeem` | Event's organizer or `ROLE_ADMIN` | Gate scan (each QR admits once, even under concurrent scans) |
+| `POST` | `/bookings/redeem` | Event's organizer or `ROLE_ADMIN` | Gate scan (each QR admits once, even under concurrent scans). Too many failed scans (unknown code or another event's) block the scanner briefly: `429` with `Retry-After` |
 | `GET` | `/bookings/my-bookings` | Authenticated | Own ticket wallet |
 | `GET` | `/bookings/organizer-sales` | `ROLE_AGENT` | Per-event / per-tier sales metrics |
 
@@ -323,7 +323,7 @@ A `POST`/`PUT`/`DELETE` that carries the session cookie also needs an `X-XSRF-TO
 | Method | Path | Access | Description |
 |---|---|---|---|
 | `GET` | `/payments/quote?tierId=&quantity=` | Authenticated | Price an order exactly as the STK push will charge it |
-| `POST` | `/payments/stk-push` | Authenticated | Trigger M-Pesa STK Push |
+| `POST` | `/payments/stk-push` | Authenticated, rate-limited per account and per phone | Trigger M-Pesa STK Push; `429` with `Retry-After` when throttled |
 | `POST` | `/payments/mpesa-callback/{secret}` | Public, secret in path | Safaricom callback. Idempotent; confirmed with Daraja STK query and amount-checked before a booking is created |
 
 ### Error responses
@@ -476,7 +476,7 @@ It can't use a JWT because Safaricom calls it, so instead it requires `MPESA_CAL
 - Serve the frontend and the API from the **same site**, e.g. `tikitihub.example` and `api.tikitihub.example`, or one host. The session cookie is `SameSite=Strict`, so a frontend on a different registrable domain can never send it. Keep `AUTH_COOKIE_SECURE` at its default (`true`).
 - Serve the backend over HTTPS.
 - Behind a reverse proxy or load balancer, set `server.forward-headers-strategy=native` so rate limits see the real client IP rather than the proxy's.
-- Auth rate limits are in-memory, so they're per instance and reset on restart. Tune them with `app.rate-limit.*` (see `application.properties`). Running several instances needs a shared store such as Redis.
+- Rate limits (auth, STK push, gate scans) are in-memory, so they're per instance and reset on restart. Tune them with `app.rate-limit.*` (see `application.properties`). Running several instances needs a shared store such as Redis.
 - Configure a transactional SMTP provider (Postmark, SendGrid, AWS SES).
 - Set up automated MySQL backups and test restoring them.
 - Add uptime monitoring and alert on `ERROR`-level logs from `com.example.tikitihub`.

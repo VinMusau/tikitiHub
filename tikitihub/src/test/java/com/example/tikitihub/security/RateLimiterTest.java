@@ -54,4 +54,21 @@ class RateLimiterTest {
         assertThat(limiter.tryAcquire("a", 1, Duration.ofMinutes(1))).isPositive();
         assertThat(limiter.tryAcquire("b", 1, Duration.ofMinutes(1))).isZero();
     }
+
+    @Test
+    void retryAfterPeeksWithoutRecording() {
+        MutableClock clock = new MutableClock();
+        RateLimiter limiter = new RateLimiter(clock);
+
+        assertThat(limiter.retryAfter("k", 2)).isZero();
+        limiter.tryAcquire("k", 2, Duration.ofMinutes(1));
+        assertThat(limiter.retryAfter("k", 2)).isZero();
+        assertThat(limiter.retryAfter("k", 2)).isZero();  // peeking didn't count
+        limiter.tryAcquire("k", 2, Duration.ofMinutes(1));
+
+        clock.advance(Duration.ofSeconds(15));
+        assertThat(limiter.retryAfter("k", 2)).isEqualTo(45);
+        clock.advance(Duration.ofSeconds(45));
+        assertThat(limiter.retryAfter("k", 2)).isZero();
+    }
 }
