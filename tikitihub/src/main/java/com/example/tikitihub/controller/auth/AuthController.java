@@ -1,7 +1,6 @@
 package com.example.tikitihub.controller.auth;
 
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -11,14 +10,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,6 +36,7 @@ import com.example.tikitihub.service.EmailService;
 import com.example.tikitihub.service.JwtService;
 import com.example.tikitihub.exception.TooManyRequestsException;
 import com.example.tikitihub.exception.UnauthorizedException;
+import com.example.tikitihub.security.AuthCookies;
 import com.example.tikitihub.security.RateLimiter;
 
 @RestController
@@ -48,6 +51,7 @@ public class AuthController {
     private final AuthenticationManager authenticationManager;
     private final EmailService emailService;
     private final RateLimiter rateLimiter;
+    private final AuthCookies authCookies;
     private final int loginPerAccount;
     private final Duration loginPerAccountWindow;
 
@@ -65,6 +69,7 @@ public class AuthController {
                           AuthenticationManager authenticationManager,
                           EmailService emailService,
                           RateLimiter rateLimiter,
+                          AuthCookies authCookies,
                           @Value("${app.rate-limit.login.per-account:10}") int loginPerAccount,
                           @Value("${app.rate-limit.login.per-account-window:PT15M}") Duration loginPerAccountWindow) {
         this.userRepository = userRepository;
@@ -73,6 +78,7 @@ public class AuthController {
         this.authenticationManager = authenticationManager;
         this.emailService = emailService;
         this.rateLimiter = rateLimiter;
+        this.authCookies = authCookies;
         this.loginPerAccount = loginPerAccount;
         this.loginPerAccountWindow = loginPerAccountWindow;
     }
@@ -157,17 +163,43 @@ public class AuthController {
         User user = userRepository.findByEmail(userDetails.getUsername())
             .orElseThrow(() -> new UnauthorizedException("Invalid email or password"));
 
+        // The token goes only into the HttpOnly cookie; the body carries the profile, never the token.
         String token = jwtService.generateToken(userDetails);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, authCookies.session(token).toString())
+                .body(Map.of("user", profileOf(user)));
+    }
 
-        Map<String, Object> responseBody = new HashMap<>();
-        responseBody.put("token", token);
+    /** Who the session cookie belongs to. The frontend calls this on load to know if it is signed in. */
+    @GetMapping("/me")
+    public ResponseEntity<?> me(@AuthenticationPrincipal UserDetails userDetails) {
+        User user = userRepository.findByEmail(userDetails.getUsername())
+            .orElseThrow(() -> new UnauthorizedException("Not signed in"));
+        return ResponseEntity.ok(Map.of("user", profileOf(user)));
+    }
 
-        Map<String, Object> userProfile = new HashMap<>();
-        userProfile.put("email", user.getEmail());
-        userProfile.put("role", user.getRole().name());
-        responseBody.put("user", userProfile);
+    /**
+     * Clears the session cookie. JWTs are stateless, so a copy of the token taken before logout stays
+     * valid until it expires; the cookie being HttpOnly is what keeps such copies from existing.
+     */
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout() {
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, authCookies.cleared().toString())
+                .build();
+    }
 
-        return ResponseEntity.ok(responseBody);
+    /**
+     * Hands the frontend a CSRF token to send as X-XSRF-TOKEN. Reading it here also sets the matching
+     * HttpOnly XSRF-TOKEN cookie that the server compares it with.
+     */
+    @GetMapping("/csrf")
+    public ResponseEntity<?> csrf(CsrfToken csrfToken) {
+        return ResponseEntity.ok(Map.of("headerName", csrfToken.getHeaderName(), "token", csrfToken.getToken()));
+    }
+
+    private static Map<String, String> profileOf(User user) {
+        return Map.of("email", user.getEmail(), "role", user.getRole().name());
     }
 
     /**

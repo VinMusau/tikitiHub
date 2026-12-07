@@ -1,28 +1,71 @@
-import axios from 'axios';
+import axios, { type AxiosRequestConfig, isAxiosError } from 'axios';
 import { useAuthStore } from '../stores/authStore';
 
+const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api';
+
+/**
+ * The session is an HttpOnly cookie set by the API: scripts here never see or store the token.
+ * withCredentials makes the browser send that cookie on cross-origin API calls.
+ */
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8080/api',
+  baseURL,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
-// Add token to requests
-apiClient.interceptors.request.use((config) => {
-  const token = useAuthStore.getState().token || localStorage.getItem('token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+// ---------- CSRF ----------
+// Writes made with the session cookie must also carry a CSRF token. It comes from GET /auth/csrf
+// (which sets the matching HttpOnly cookie) and is kept only in memory.
+const UNSAFE_METHODS = new Set(['post', 'put', 'patch', 'delete']);
+let csrfToken: string | null = null;
+let csrfRequest: Promise<string> | null = null;
+
+function fetchCsrfToken(): Promise<string> {
+  csrfRequest ??= axios
+    .get<{ token: string }>(`${baseURL}/auth/csrf`, { withCredentials: true })
+    .then(({ data }) => {
+      csrfToken = data.token;
+      return data.token;
+    })
+    .finally(() => {
+      csrfRequest = null;
+    });
+  return csrfRequest;
+}
+
+apiClient.interceptors.request.use(async (config) => {
+  if (UNSAFE_METHODS.has((config.method ?? 'get').toLowerCase())) {
+    config.headers.set('X-XSRF-TOKEN', csrfToken ?? (await fetchCsrfToken()));
   }
   return config;
 });
 
-// Handle 401 responses
+interface RetriableConfig extends AxiosRequestConfig {
+  csrfRetried?: boolean;
+}
+
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      useAuthStore.getState().logout();
+  async (error: unknown) => {
+    if (!isAxiosError(error) || !error.response) {
+      return Promise.reject(error);
+    }
+    const config = error.config as RetriableConfig | undefined;
+
+    // A stale CSRF token (e.g. the browser dropped its cookie): fetch a fresh one and retry once.
+    const body = error.response.data as { type?: string } | undefined;
+    if (error.response.status === 403 && body?.type === 'CsrfError' && config && !config.csrfRetried) {
+      csrfToken = null;
+      config.csrfRetried = true;
+      await fetchCsrfToken();
+      return apiClient.request(config);
+    }
+
+    // The session cookie is missing, expired or revoked: forget the signed-in user locally.
+    if (error.response.status === 401) {
+      useAuthStore.getState().clearSession();
     }
     return Promise.reject(error);
   }

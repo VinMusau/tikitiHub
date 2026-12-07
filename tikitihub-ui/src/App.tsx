@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { Navigate } from 'react-router-dom';
 import { useAuthStore } from './stores/authStore';
@@ -12,8 +13,14 @@ import { Register } from './pages/Register';
 import VerifyEmail from './pages/VerifyEmail';
 
 function App() {
-  const { user } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
+  const refreshSession = useAuthStore((s) => s.refreshSession);
   const isAgent = user?.role === 'ROLE_AGENT';
+
+  // The stored profile is only a hint; the session cookie decides who is signed in.
+  useEffect(() => {
+    void refreshSession();
+  }, [refreshSession]);
 
   return (
     <BrowserRouter>

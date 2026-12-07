@@ -1,6 +1,7 @@
 package com.example.tikitihub.config;
 
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -21,12 +22,17 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import com.example.tikitihub.security.AuthCookies;
 import com.example.tikitihub.security.JwtAuthenticationFilter;
 import com.example.tikitihub.service.CustomUserDetailsService;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 @Configuration
 @EnableWebSecurity
@@ -34,19 +40,27 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthFilter;
     private final CustomUserDetailsService userDetailsService;
+    private final AuthCookies authCookies;
 
     @Value("${app.cors.allowed-origins}")
     private List<String> allowedOrigins;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter, CustomUserDetailsService userDetailsService) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter, CustomUserDetailsService userDetailsService,
+                          AuthCookies authCookies) {
         this.jwtAuthFilter = jwtAuthFilter;
         this.userDetailsService = userDetailsService;
+        this.authCookies = authCookies;
     }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-            .csrf(csrf -> csrf.disable())
+            // The session is a cookie the browser attaches by itself, so a write that carries it must also
+            // carry a CSRF token the page got from GET /api/auth/csrf. Requests without the session cookie
+            // (login, register, the M-Pesa callback) have no ambient credentials to abuse and are exempt.
+            .csrf(csrf -> csrf
+                    .csrfTokenRepository(csrfTokenRepository())
+                    .requireCsrfProtectionMatcher(SecurityConfig::needsCsrfProtection))
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .sessionManagement(session ->
                     session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -54,6 +68,7 @@ public class SecurityConfig {
 
                     // ---------- Fully public ----------
                     .requestMatchers("/error").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                     .requestMatchers("/api/auth/**").permitAll()
                     .requestMatchers("/api/events/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/payments/mpesa-callback/*").permitAll()
@@ -102,7 +117,10 @@ public class SecurityConfig {
                     res.setStatus(403);
                     res.setContentType("application/json;charset=UTF-8");
                     res.setCharacterEncoding("UTF-8");
-                    res.getWriter().write("{\"error\":\"Forbidden - insufficient permissions\"}");
+                    // A distinct type lets the frontend fetch a fresh CSRF token and retry once.
+                    res.getWriter().write(accessEx instanceof CsrfException
+                            ? "{\"error\":\"Missing or invalid CSRF token\",\"type\":\"CsrfError\"}"
+                            : "{\"error\":\"Forbidden - insufficient permissions\"}");
                 })
             )
             .authenticationProvider(authenticationProvider())
@@ -139,12 +157,27 @@ public class SecurityConfig {
         configuration.setAllowedOriginPatterns(allowedOrigins.stream().map(String::trim).toList());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
-        // Auth is a bearer token in the Authorization header, not a cookie, so no credentialed CORS.
-        configuration.setAllowCredentials(false);
+        // The session is a cookie, so the frontend's origin must be allowed to send credentials. Safe only
+        // because validateAllowedOrigins refuses wildcard hosts: exactly the listed origins get this.
+        configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
+    }
+
+    private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
+
+    static boolean needsCsrfProtection(HttpServletRequest request) {
+        return !SAFE_METHODS.contains(request.getMethod()) && AuthCookies.sessionToken(request) != null;
+    }
+
+    /** XSRF-TOKEN cookie, HttpOnly: the page gets the token from /api/auth/csrf, never from document.cookie. */
+    private CookieCsrfTokenRepository csrfTokenRepository() {
+        CookieCsrfTokenRepository repo = new CookieCsrfTokenRepository();
+        repo.setCookiePath(AuthCookies.PATH);
+        repo.setCookieCustomizer(c -> c.httpOnly(true).secure(authCookies.secure()).sameSite("Strict"));
+        return repo;
     }
 
     @Bean

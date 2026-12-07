@@ -18,7 +18,7 @@ properties), `controller/` (REST, business logic currently lives here), `dto/`, 
 `model/`, `repository/`, `security/` (JWT filter), `service/` (JWT, M-Pesa, email, QR).
 
 Frontend layout (`tikitihub-ui/src/`): `pages/`, `components/`, `stores/` (Zustand — all API calls
-go through these), `lib/client.ts` (Axios instance, attaches Bearer token), `types/`.
+go through these), `lib/client.ts` (Axios instance: sends the session cookie, adds the CSRF header), `types/`.
 
 ## Commands
 
@@ -99,6 +99,10 @@ When you add or change an endpoint, update the matcher rules in
 - Schema: Flyway owns it in every profile (tests included); Hibernate runs `ddl-auto=validate` only. An entity
   change needs a new `src/main/resources/db/migration/V<n>__description.sql` in the same PR — the test suite fails
   without one. Never edit a released migration. Write MySQL that H2 (MySQL mode) also accepts, since tests run it.
+- Auth is an HttpOnly `tikiti_session` cookie (`security/AuthCookies`), never a header or `localStorage`.
+  Never return the JWT in a response body. Cookie-authenticated writes need a CSRF token (`GET /api/auth/csrf`
+  → `X-XSRF-TOKEN`); `lib/client.ts` handles it. MockMvc tests using `@WithMockUser` have no session cookie,
+  so they skip CSRF — use a real login cookie (see `CookieAuthTest`) to test CSRF behaviour.
 - The only purchase flow is `paymentStore.initiateMpesaPush` → `POST /api/payments/stk-push` →
   M-Pesa callback → booking. There is deliberately no direct-booking endpoint; don't add one.
 - The README's stack versions (React 18, Router v6) are out of date; trust `package.json`.

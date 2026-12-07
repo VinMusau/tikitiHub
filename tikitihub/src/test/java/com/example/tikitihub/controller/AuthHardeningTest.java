@@ -74,6 +74,7 @@ class AuthHardeningTest {
 
         assertThat(res.getStatus()).isEqualTo(403);
         assertThat(res.getContentAsString()).doesNotContain("token");
+        assertThat(res.getCookie("tikiti_session")).as("an unverified account gets no session").isNull();
     }
 
     @Test
@@ -81,7 +82,7 @@ class AuthHardeningTest {
         MockHttpServletResponse res = login("10.0.0.4", VERIFIED, PASSWORD);
 
         assertThat(res.getStatus()).isEqualTo(200);
-        assertThat(res.getContentAsString()).contains("\"token\"");
+        assertThat(res.getCookie("tikiti_session")).as("signed in via the session cookie").isNotNull();
     }
 
     @Test
