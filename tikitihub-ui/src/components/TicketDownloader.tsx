@@ -1,6 +1,4 @@
 import React, { useRef, useState, useEffect } from 'react';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
 import QRCode from 'qrcode';
 
 interface BookingData {
@@ -72,6 +70,8 @@ export const TicketDownloader: React.FC<TicketDownloaderProps> = ({ booking }) =
 
     try {
       const element = ticketRef.current;
+      // PDF export is large and only needed on click, so it's fetched then rather than with the page.
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
       const canvas = await html2canvas(element, {
         scale: 3,
         useCORS: true,

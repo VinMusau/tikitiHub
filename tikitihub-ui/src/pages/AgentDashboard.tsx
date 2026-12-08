@@ -7,7 +7,7 @@ import {
   X, Briefcase, BarChart3, CheckCircle2, Image as ImageIcon,
   Percent, AlertCircle, RefreshCw, Layers, Camera, StopCircle, Tag, Trash2
 } from 'lucide-react';
-import { Html5Qrcode } from 'html5-qrcode';
+import type { Html5Qrcode } from 'html5-qrcode';
 import apiClient from '../lib/client';
 import { apiErrorMessage } from '../lib/apiError';
 import type { EventSales } from '../types';
@@ -271,8 +271,18 @@ export default function AgentDashboard() {
     setScanStatus(null);
 
     setTimeout(async () => {
+      // The scanner library is large and only gate staff use it, so it's fetched when the camera starts.
+      let Scanner: typeof Html5Qrcode;
       try {
-        const html5QrCode = new Html5Qrcode(SCANNER_ID);
+        ({ Html5Qrcode: Scanner } = await import('html5-qrcode'));
+      } catch (err) {
+        console.error("Failed to load the QR scanner:", err);
+        setIsCameraActive(false);
+        setScanStatus({ success: false, message: "Could not load the camera scanner. Check your connection and try again." });
+        return;
+      }
+      try {
+        const html5QrCode = new Scanner(SCANNER_ID);
         html5QrCodeRef.current = html5QrCode;
 
         await html5QrCode.start(
