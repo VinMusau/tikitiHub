@@ -21,7 +21,9 @@ public record BookingResponse(
         String qrRedemptionToken,
         String status,
         LocalDateTime createdAt,
-        LocalDateTime scannedAt
+        LocalDateTime scannedAt,
+        /** The buyer's name as registered, printed on the pass. Only the name: never the user entity. */
+        String buyerName
 ) {
     public static BookingResponse from(Booking b) {
         Ticket t = b.getEventTicket();
@@ -48,7 +50,8 @@ public record BookingResponse(
                 b.getQrRedemptionToken(),
                 b.getStatus(),
                 b.getCreatedAt(),
-                b.getScannedAt()
+                b.getScannedAt(),
+                b.getBuyer() != null ? b.getBuyer().getFullName() : null
         );
     }
 }

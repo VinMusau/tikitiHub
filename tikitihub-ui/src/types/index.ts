@@ -74,6 +74,8 @@ export interface Booking {
   status: 'PURCHASED' | 'REDEEMED' | string;
   createdAt: string;
   scannedAt?: string | null;
+  /** The buyer's registered name, printed on the pass. */
+  buyerName: string | null;
 }
 
 /** PricingService.Quote — exactly what an STK push for this tier and quantity will charge. */

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { apiErrorMessage } from '../lib/apiError';
+import { REGISTERED_NOTICE, type LoginLocationState } from '../lib/loginNotice';
 import { useAuthStore } from '../stores/authStore';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
@@ -16,7 +17,6 @@ export const Register: React.FC = () => {
   });
 
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const requirements = [
@@ -41,7 +41,6 @@ export const Register: React.FC = () => {
     if (!isPasswordSecure) return; // Safeguard submission block
 
     setError(null);
-    setSuccess(null);
     setLoading(true);
 
     try {
@@ -51,12 +50,9 @@ export const Register: React.FC = () => {
         password: formData.password,
       });
 
-      setSuccess('Check your email for a verification link, then sign in. Redirecting...');
+      // The login page keeps showing this until the user signs in, so it can't flash past unread.
+      navigate('/login', { state: { notice: REGISTERED_NOTICE } satisfies LoginLocationState });
 
-      setTimeout(() => {
-          navigate('/login');
-      }, 1500);
-      
     } catch (err: unknown) {
       setError(apiErrorMessage(err, 'An unexpected error occurred.'));
     } finally {
@@ -83,12 +79,6 @@ export const Register: React.FC = () => {
             {error && (
               <div className="mb-5 p-3.5 bg-red-50 border border-red-200 rounded-xl text-red-600 text-xs flex items-center justify-center gap-2 font-medium">
                 <span></span> {error}
-              </div>
-            )}
-
-            {success && (
-              <div className="mb-5 p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-600 text-xs flex items-center justify-center gap-2 font-medium">
-                <span></span> {success}
               </div>
             )}
 
