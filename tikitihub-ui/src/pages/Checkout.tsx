@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCartStore } from '../stores/cartStore';
 import { useAuthStore } from '../stores/authStore';
-import { useBookingStore } from '../stores/useBookingStore';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 import Card from '../components/common/Card';
 import { ShieldCheck, CreditCard, ShoppingBag, ArrowLeft, AlertCircle, Phone } from 'lucide-react';
 import { usePaymentStore } from '../stores/paymentStore';
+
+/** How long to wait for M-Pesa to confirm before telling the customer to check back. */
+const PAYMENT_WAIT_MS = 2 * 60 * 1000;
 
 export default function Checkout() {
   const navigate = useNavigate();
@@ -24,12 +26,13 @@ export default function Checkout() {
   const quote = usePaymentStore((s) => s.quote);
   const quoteError = usePaymentStore((s) => s.quoteError);
   const fetchQuote = usePaymentStore((s) => s.fetchQuote);
-  const fetchUserBookings = useBookingStore((s) => s.fetchUserBookings);
-  const bookings = useBookingStore((s) => s.bookings);
+  const checkPaymentStatus = usePaymentStore((s) => s.checkPaymentStatus);
+  const stopWaiting = usePaymentStore((s) => s.stopWaiting);
 
   const [paymentMethod, setPaymentMethod] = useState('mpesa');
   const [mpesaPhone, setMpesaPhone] = useState('');
-  const [baselineBookingCount, setBaselineBookingCount] = useState<number | null>(null);
+  // The cart line being paid for. It leaves the cart only once the payment is confirmed.
+  const [payingLine, setPayingLine] = useState<{ eventId: number; tierId: number } | null>(null);
 
   // One STK push pays for one cart line: the first. The server prices it; this page only shows the quote.
   const payingItem = items[0];
@@ -42,24 +45,34 @@ export default function Checkout() {
     }
   }, [isAuthenticated, payingTierId, payingQuantity, fetchQuote]);
 
+  // Ask the server how the payment ended: a new booking only counts once the callback has completed it.
   useEffect(() => {
-    if (!successMessage || !checkoutRequestId) return;
-    const intervalId = setInterval(() => {
-      fetchUserBookings();
+    if (!checkoutRequestId) return;
+    const startedAt = Date.now();
+    let finished = false;
+    const intervalId = setInterval(async () => {
+      if (finished) return;
+      const status = await checkPaymentStatus();
+      if (status === 'COMPLETED') {
+        finished = true;
+        clearInterval(intervalId);
+        if (payingLine) useCartStore.getState().removeItem(payingLine.eventId, payingLine.tierId);
+        clearPaymentState();
+        navigate('/my-tickets');
+      } else if (status !== null && status !== 'PENDING') {
+        finished = true;
+        clearInterval(intervalId);
+      } else if (Date.now() - startedAt > PAYMENT_WAIT_MS) {
+        finished = true;
+        clearInterval(intervalId);
+        stopWaiting();
+      }
     }, 2500);
-    return () => clearInterval(intervalId);
-  }, [successMessage, checkoutRequestId, fetchUserBookings]);
-
-  // A new booking appearing after the push means the callback fulfilled the payment.
-  const paymentConfirmed =
-    !!successMessage && baselineBookingCount !== null && bookings.length > baselineBookingCount;
-
-  useEffect(() => {
-    if (paymentConfirmed) {
-      clearPaymentState();
-      navigate("/my-tickets");
-    }
-  }, [paymentConfirmed, clearPaymentState, navigate]);
+    return () => {
+      finished = true;
+      clearInterval(intervalId);
+    };
+  }, [checkoutRequestId, checkPaymentStatus, stopWaiting, clearPaymentState, navigate, payingLine]);
 
   if (!isAuthenticated) {
     return (
@@ -120,19 +133,8 @@ export default function Checkout() {
       return;
     }
 
-    setBaselineBookingCount(bookings.length);
-
-    const isTriggered = await initiateMpesaPush(
-      formattedPhone,
-      tierId,
-      targetItem.quantity,
-    );
-
-    if (isTriggered) {
-      useCartStore
-        .getState()
-        .removeItem(targetItem.event.id, tierId);
-    }
+    setPayingLine({ eventId: targetItem.event.id, tierId });
+    await initiateMpesaPush(formattedPhone, tierId, targetItem.quantity);
   };
 
   return (
@@ -325,11 +327,13 @@ export default function Checkout() {
               variant="primary"
               fullWidth
               className="mt-5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer"
-              disabled={loading || !quote}
+              disabled={loading || !quote || !!checkoutRequestId}
             >
               {loading
                 ? "Processing Order..."
-                : paymentMethod === "mpesa"
+                : checkoutRequestId
+                  ? "Waiting for M-Pesa confirmation..."
+                  : paymentMethod === "mpesa"
                   ? "Prompt M-Pesa STK Menu"
                   : "Authorize & Book Tickets"}
             </Button>

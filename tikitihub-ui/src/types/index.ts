@@ -86,6 +86,15 @@ export interface PriceQuote {
   total: number;
 }
 
+/** How an STK push ended (GET /payments/{checkoutRequestId}/status). */
+export type PaymentStatus = 'PENDING' | 'COMPLETED' | 'FAILED' | 'OVERSOLD' | 'AMOUNT_MISMATCH';
+
+export interface PaymentStatusResponse {
+  checkoutRequestId: string;
+  status: PaymentStatus;
+  mpesaReceiptNumber: string | null;
+}
+
 /** GET /bookings/organizer-sales */
 export interface TierSales {
   tierId: number | null;

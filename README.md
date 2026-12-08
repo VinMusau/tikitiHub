@@ -323,7 +323,8 @@ A `POST`/`PUT`/`DELETE` that carries the session cookie also needs an `X-XSRF-TO
 | Method | Path | Access | Description |
 |---|---|---|---|
 | `GET` | `/payments/quote?tierId=&quantity=` | Authenticated | Price an order exactly as the STK push will charge it |
-| `POST` | `/payments/stk-push` | Authenticated, rate-limited per account and per phone | Trigger M-Pesa STK Push; `429` with `Retry-After` when throttled |
+| `POST` | `/payments/stk-push` | Authenticated, rate-limited per account and per phone | Trigger M-Pesa STK Push. `400` if the event isn't on sale or the tier has too few tickets left (nothing is charged); `429` with `Retry-After` when throttled |
+| `GET` | `/payments/{checkoutRequestId}/status` | The buyer who started it | `PENDING`, `COMPLETED`, `FAILED`, `OVERSOLD` or `AMOUNT_MISMATCH`, plus the M-Pesa receipt once paid. Another user's payment is a `404`. The checkout page polls this |
 | `POST` | `/payments/mpesa-callback/{secret}` | Public, secret in path | Safaricom callback. Idempotent; confirmed with Daraja STK query and amount-checked before a booking is created |
 
 ### Error responses
