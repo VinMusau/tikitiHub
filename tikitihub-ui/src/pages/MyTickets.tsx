@@ -140,7 +140,7 @@ export default function MyTickets() {
                 status: displayStatus,
                 createdAt: booking.createdAt,
                 buyer: {
-                  fullName: user.email?.split("@")[0] || "Attendee",
+                  fullName: booking.buyerName || "Attendee",
                   email: user.email,
                 },
                 eventTicket: {
@@ -236,7 +236,7 @@ export default function MyTickets() {
                         </span>
                         {booking.quantity > 1 && (
                           <span className="text-[10px] text-slate-400 block">
-                            Total: Kes {lineTotal}
+                            Subtotal: Kes {lineTotal.toFixed(2)} (excl. service fee)
                           </span>
                         )}
                       </div>

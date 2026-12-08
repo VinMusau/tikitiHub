@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { apiErrorMessage } from '../lib/apiError';
+import type { LoginLocationState } from '../lib/loginNotice';
 import { useAuthStore } from '../stores/authStore';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 
 export default function Login() {
   const navigate = useNavigate();
+  const notice = (useLocation().state as LoginLocationState | null)?.notice;
   const login = useAuthStore((state) => state.login);
   
   const [email, setEmail] = useState('');
@@ -60,6 +62,12 @@ export default function Login() {
               </p>
             </div>
             
+            {notice && !error && (
+              <div className="mb-5 p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-700 text-xs text-center font-medium">
+                {notice}
+              </div>
+            )}
+
             {/* Error Message */}
             {error && (
               <div className="mb-5 p-3.5 bg-red-50 border border-red-200 rounded-xl text-red-600 text-xs flex items-center justify-center gap-2 font-medium">
