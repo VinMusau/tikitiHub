@@ -21,6 +21,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,6 +40,9 @@ import com.example.tikitihub.exception.UnauthorizedException;
 import com.example.tikitihub.security.AuthCookies;
 import com.example.tikitihub.security.RateLimiter;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -52,6 +56,7 @@ public class AuthController {
     private final EmailService emailService;
     private final RateLimiter rateLimiter;
     private final AuthCookies authCookies;
+    private final CsrfTokenRepository csrfTokenRepository;
     private final int loginPerAccount;
     private final Duration loginPerAccountWindow;
 
@@ -70,6 +75,7 @@ public class AuthController {
                           EmailService emailService,
                           RateLimiter rateLimiter,
                           AuthCookies authCookies,
+                          CsrfTokenRepository csrfTokenRepository,
                           @Value("${app.rate-limit.login.per-account:10}") int loginPerAccount,
                           @Value("${app.rate-limit.login.per-account-window:PT15M}") Duration loginPerAccountWindow) {
         this.userRepository = userRepository;
@@ -79,6 +85,7 @@ public class AuthController {
         this.emailService = emailService;
         this.rateLimiter = rateLimiter;
         this.authCookies = authCookies;
+        this.csrfTokenRepository = csrfTokenRepository;
         this.loginPerAccount = loginPerAccount;
         this.loginPerAccountWindow = loginPerAccountWindow;
     }
@@ -140,7 +147,8 @@ public class AuthController {
      * knows the right password learns that the account still needs verifying.
      */
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody LoginRequest request) {
+    public ResponseEntity<?> login(@RequestBody LoginRequest request,
+                                   HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         String email = request.getEmail() == null ? "" : request.getEmail().trim();
 
         long retryAfter = rateLimiter.tryAcquire(
@@ -165,9 +173,11 @@ public class AuthController {
 
         // The token goes only into the HttpOnly cookie; the body carries the profile, never the token.
         String token = jwtService.generateToken(userDetails);
-        return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, authCookies.session(token).toString())
-                .body(Map.of("user", profileOf(user)));
+        // A new session gets a new CSRF token, so one fixed before sign-in can't be used after it.
+        // Both cookies go on the servlet response: a Set-Cookie on the ResponseEntity would replace this one.
+        csrfTokenRepository.saveToken(null, httpRequest, httpResponse);
+        httpResponse.addHeader(HttpHeaders.SET_COOKIE, authCookies.session(token).toString());
+        return ResponseEntity.ok(Map.of("user", profileOf(user)));
     }
 
     /** Who the session cookie belongs to. The frontend calls this on load to know if it is signed in. */
@@ -183,10 +193,10 @@ public class AuthController {
      * valid until it expires; the cookie being HttpOnly is what keeps such copies from existing.
      */
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout() {
-        return ResponseEntity.noContent()
-                .header(HttpHeaders.SET_COOKIE, authCookies.cleared().toString())
-                .build();
+    public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
+        csrfTokenRepository.saveToken(null, request, response);
+        response.addHeader(HttpHeaders.SET_COOKIE, authCookies.cleared().toString());
+        return ResponseEntity.noContent().build();
     }
 
     /**

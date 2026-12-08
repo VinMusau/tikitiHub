@@ -129,6 +129,74 @@ class CookieAuthTest {
         assertThat(status).isEqualTo(403);
     }
 
+    // ---------------------------------------------------------------- one CSRF token per session (#15)
+
+    @Test
+    void signedInRequestsDoNotClearTheCsrfCookie() throws Exception {
+        Cookie session = sessionCookie(login());
+        MockHttpServletResponse csrf = mockMvc.perform(get("/api/auth/csrf").cookie(session)).andReturn().getResponse();
+        Cookie csrfCookie = csrf.getCookie("XSRF-TOKEN");
+
+        MockHttpServletResponse me = mockMvc.perform(get("/api/auth/me").cookie(session, csrfCookie)).andReturn().getResponse();
+
+        assertThat(me.getStatus()).isEqualTo(200);
+        assertThat(me.getHeaders("Set-Cookie")).as("a read must not wipe the token the page is holding")
+                .noneMatch(c -> c.startsWith("XSRF-TOKEN="));
+    }
+
+    @Test
+    void oneCsrfTokenCoversSeveralWritesAndReadsInBetween() throws Exception {
+        Cookie session = sessionCookie(login());
+        MockHttpServletResponse csrf = mockMvc.perform(get("/api/auth/csrf").cookie(session)).andReturn().getResponse();
+        Cookie csrfCookie = csrf.getCookie("XSRF-TOKEN");
+        String token = csrfToken(csrf);
+
+        int first = csrfCheckedWrite(session, csrfCookie, token);
+        mockMvc.perform(get("/api/auth/me").cookie(session, csrfCookie));
+        int second = csrfCheckedWrite(session, csrfCookie, token);
+
+        // 400: past the CSRF check and refused by validation (the body is empty). 403 would mean the token was dropped.
+        assertThat(first).isEqualTo(400);
+        assertThat(second).isEqualTo(400);
+    }
+
+    @Test
+    void aCsrfTokenFromBeforeLoginIsReplacedAtLogin() throws Exception {
+        MockHttpServletResponse csrf = mockMvc.perform(get("/api/auth/csrf")).andReturn().getResponse();
+        Cookie preLoginCookie = csrf.getCookie("XSRF-TOKEN");
+        String preLoginToken = csrfToken(csrf);
+
+        MockHttpServletResponse login = mockMvc.perform(post("/api/auth/login").cookie(preLoginCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"%s\", \"password\": \"%s\"}".formatted(EMAIL, PASSWORD)))
+                .andReturn().getResponse();
+
+        assertThat(setCookieFor(login, "XSRF-TOKEN")).as("login clears the old token").contains("Max-Age=0");
+        // The browser drops the cleared cookie, so the old header token has nothing to match any more.
+        Cookie afterLogin = login.getCookie("XSRF-TOKEN");
+        int status = mockMvc.perform(post("/api/payments/stk-push").cookie(sessionCookie(login), afterLogin)
+                        .header("X-XSRF-TOKEN", preLoginToken).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andReturn().getResponse().getStatus();
+        assertThat(status).as("a token from before sign-in must not work after it").isEqualTo(403);
+    }
+
+    @Test
+    void logoutClearsTheCsrfCookie() throws Exception {
+        Cookie session = sessionCookie(login());
+
+        MockHttpServletResponse res = mockMvc.perform(withCsrf(post("/api/auth/logout").cookie(session)))
+                .andReturn().getResponse();
+
+        assertThat(res.getStatus()).isEqualTo(204);
+        assertThat(setCookieFor(res, "XSRF-TOKEN")).contains("Max-Age=0");
+    }
+
+    private int csrfCheckedWrite(Cookie session, Cookie csrfCookie, String token) throws Exception {
+        return mockMvc.perform(post("/api/payments/stk-push").cookie(session, csrfCookie).header("X-XSRF-TOKEN", token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andReturn().getResponse().getStatus();
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private MockHttpServletResponse login() throws Exception {
