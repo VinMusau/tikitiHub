@@ -197,6 +197,10 @@ CORS_ALLOWED_ORIGINS=http://localhost:*,http://127.0.0.1:*
 # Platform fee in percent (0–100, decimals allowed)
 PLATFORM_FEE_PERCENT=5
 
+# Zone event times are entered and compared in (default Africa/Nairobi). Event times are stored as
+# venue wall-clock times, so set this rather than relying on the server's own zone (often UTC).
+APP_TIME_ZONE=Africa/Nairobi
+
 # Local dev profile: verbose logging, show-sql, the embedded ngrok tunnel, and auto-verification
 # of the testdev@/agentoscar@tikitihub.com accounts. Never set this in production.
 SPRING_PROFILES_ACTIVE=dev

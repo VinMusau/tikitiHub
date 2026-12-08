@@ -42,7 +42,7 @@ Run `./gradlew test` and `npm run build` before declaring a change done. Both mu
   `DB_USERNAME`, `DB_PASSWORD`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `JWT_SECRET` (base64, ≥ 32 bytes),
   `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_PASS_KEY`, `MPESA_CALLBACK_URL`,
   `MPESA_CALLBACK_SECRET` (appended to the callback URL; `openssl rand -hex 32`),
-  `NGROK_AUTH_TOKEN`, optional `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, `PLATFORM_FEE_PERCENT`.
+  `NGROK_AUTH_TOKEN`, optional `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, `PLATFORM_FEE_PERCENT`, `APP_TIME_ZONE`.
 - Frontend: `VITE_API_URL` (default `http://localhost:8080/api`).
 - **Never commit a real secret** — not in `.properties`, Java constants, tests, or docs. Use
   `${ENV_VAR}` placeholders. This repo is public and has leaked credentials in history before.
@@ -96,6 +96,8 @@ When you add or change an endpoint, update the matcher rules in
 - Prices go through `PricingService.quote` — the STK push charges it and `GET /api/payments/quote` shows
   it to the checkout page. Don't compute fees or totals anywhere else, frontend included.
 - `Ticket.status` is recomputed in `@PostLoad`/`@PreUpdate` from date and stock.
+- Event times are venue wall-clock `LocalDateTime`s in `APP_TIME_ZONE` (`TimeZoneConfig` pins the JVM to it).
+  The frontend sends the `datetime-local` value as typed; never convert it with `toISOString()`.
 - Schema: Flyway owns it in every profile (tests included); Hibernate runs `ddl-auto=validate` only. An entity
   change needs a new `src/main/resources/db/migration/V<n>__description.sql` in the same PR — the test suite fails
   without one. Never edit a released migration. Write MySQL that H2 (MySQL mode) also accepts, since tests run it.

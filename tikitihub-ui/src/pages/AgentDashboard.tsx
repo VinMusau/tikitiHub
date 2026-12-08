@@ -186,7 +186,9 @@ export default function AgentDashboard() {
       await createEvent({
         ...formData,
         imageUrl: finalImageUrl,
-        eventDate: new Date(formData.eventDate).toISOString().split('.')[0],
+        // The venue's wall-clock time exactly as typed. Converting to UTC (toISOString) shifted every event by
+        // the organizer's offset, 3 hours early in Kenya, because the API stores times without a zone.
+        eventDate: formData.eventDate.length === 16 ? `${formData.eventDate}:00` : formData.eventDate,
         tiers: formattedTiers
       });
 
