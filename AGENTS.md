@@ -103,7 +103,8 @@ When you add or change an endpoint, update the matcher rules in
   without one. Never edit a released migration. Write MySQL that H2 (MySQL mode) also accepts, since tests run it.
 - Auth is an HttpOnly `tikiti_session` cookie (`security/AuthCookies`), never a header or `localStorage`.
   Never return the JWT in a response body. Cookie-authenticated writes need a CSRF token (`GET /api/auth/csrf`
-  → `X-XSRF-TOKEN`); `lib/client.ts` handles it. MockMvc tests using `@WithMockUser` have no session cookie,
+  → `X-XSRF-TOKEN`); `lib/client.ts` handles it. One CSRF token lasts the session and is replaced at login and logout; don't let
+  Spring rotate it per request (with a stateless JWT that is every request). MockMvc tests using `@WithMockUser` have no session cookie,
   so they skip CSRF — use a real login cookie (see `CookieAuthTest`) to test CSRF behaviour.
 - The only purchase flow is `paymentStore.initiateMpesaPush` → `POST /api/payments/stk-push` →
   M-Pesa callback → booking. There is deliberately no direct-booking endpoint; don't add one. Checkout learns

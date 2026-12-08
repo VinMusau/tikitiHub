@@ -22,6 +22,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.cors.CorsConfiguration;
@@ -58,9 +59,15 @@ public class SecurityConfig {
             // The session is a cookie the browser attaches by itself, so a write that carries it must also
             // carry a CSRF token the page got from GET /api/auth/csrf. Requests without the session cookie
             // (login, register, the M-Pesa callback) have no ambient credentials to abuse and are exempt.
+            //
+            // One token lasts the whole session. Spring's default rotates it whenever a request authenticates,
+            // and with a stateless JWT that is every signed-in request: each read cleared the XSRF-TOKEN cookie
+            // and the next write failed. AuthController replaces the token at login and logout instead, which
+            // is the rotation that matters (it stops a token planted before sign-in from working after it).
             .csrf(csrf -> csrf
                     .csrfTokenRepository(csrfTokenRepository())
-                    .requireCsrfProtectionMatcher(SecurityConfig::needsCsrfProtection))
+                    .requireCsrfProtectionMatcher(SecurityConfig::needsCsrfProtection)
+                    .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .sessionManagement(session ->
                     session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -176,7 +183,8 @@ public class SecurityConfig {
     }
 
     /** XSRF-TOKEN cookie, HttpOnly: the page gets the token from /api/auth/csrf, never from document.cookie. */
-    private CookieCsrfTokenRepository csrfTokenRepository() {
+    @Bean
+    public CookieCsrfTokenRepository csrfTokenRepository() {
         CookieCsrfTokenRepository repo = new CookieCsrfTokenRepository();
         repo.setCookiePath(AuthCookies.PATH);
         repo.setCookieCustomizer(c -> c.httpOnly(true).secure(authCookies.secure()).sameSite("Strict"));
