@@ -21,7 +21,9 @@ public record BookingResponse(
         String qrRedemptionToken,
         String status,
         LocalDateTime createdAt,
-        LocalDateTime scannedAt
+        LocalDateTime scannedAt,
+        /** People let in so far on this booking's QR code, out of {@code quantity}. */
+        Integer admittedCount
 ) {
     public static BookingResponse from(Booking b) {
         Ticket t = b.getEventTicket();
@@ -48,7 +50,8 @@ public record BookingResponse(
                 b.getQrRedemptionToken(),
                 b.getStatus(),
                 b.getCreatedAt(),
-                b.getScannedAt()
+                b.getScannedAt(),
+                b.getAdmittedCount()
         );
     }
 }

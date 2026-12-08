@@ -91,6 +91,7 @@ public class EmailService {
               <h2 style="margin: 0 0 8px;">Your ticket is confirmed</h2>
               <p style="color: #52525b; font-size: 14px; margin: 0 0 24px;">
                 Thanks for your purchase, %s. Present the QR code below at the gate.
+                The code is scanned once per person, so a group can arrive together or separately.
               </p>
 
               <div style="border: 1px solid #e4e4e7; border-radius: 12px; padding: 24px; margin-bottom: 24px;">

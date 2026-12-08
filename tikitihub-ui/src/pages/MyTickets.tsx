@@ -226,6 +226,11 @@ export default function MyTickets() {
                         <span className="text-xs font-bold text-slate-700 mt-1 block">
                           {booking.quantity} Ticket(s)
                         </span>
+                        {booking.quantity > 1 && booking.admittedCount > 0 && (
+                          <span className="text-[10px] text-indigo-600 font-bold block mt-0.5">
+                            {booking.admittedCount} of {booking.quantity} admitted
+                          </span>
+                        )}
                       </div>
                       <div className="text-right shrink-0">
                         <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">

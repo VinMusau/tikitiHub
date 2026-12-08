@@ -27,11 +27,18 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     boolean existsByEventTicketId(Long eventId);
 
     /**
-     * Marks a booking redeemed only if it hasn't been already. Returns 1 for the one scan that wins;
-     * concurrent or repeat scans get 0.
+     * Admits one more person on a booking if any are left, in a single conditional UPDATE so concurrent scans at
+     * several gates can never admit more than {@code quantity}. The booking turns REDEEMED with the last admission.
+     * Returns 1 if this scan admitted someone, 0 if the booking was already fully used.
+     *
+     * The status is assigned before the count on purpose: MySQL evaluates SET assignments left to right using
+     * values already updated, so this order makes both MySQL and H2 compare against the count before this scan.
      */
-    @Modifying(flushAutomatically = true)
-    @Query("UPDATE Booking b SET b.status = 'REDEEMED', b.scannedAt = :now " +
-           "WHERE b.id = :id AND b.status = 'PURCHASED'")
-    int markRedeemedIfUnused(@Param("id") Long id, @Param("now") LocalDateTime now);
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Booking b SET " +
+           "b.status = CASE WHEN b.admittedCount + 1 >= b.quantity THEN 'REDEEMED' ELSE b.status END, " +
+           "b.scannedAt = :now, " +
+           "b.admittedCount = b.admittedCount + 1 " +
+           "WHERE b.id = :id AND b.status = 'PURCHASED' AND b.admittedCount < b.quantity")
+    int admitOne(@Param("id") Long id, @Param("now") LocalDateTime now);
 }

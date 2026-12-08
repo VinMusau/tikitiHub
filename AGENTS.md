@@ -66,7 +66,7 @@ These are the rules most likely to be violated by a quick change. Check every di
    `@Valid` and response DTOs (`TicketResponse`, `BookingResponse`, …). Entities reachable from a
    response can leak `User.password` and `User.verificationToken`.
 5. **Inventory and redemption changes are atomic.** Use the conditional `UPDATE … WHERE` pattern
-   (`decrementIfAvailable`); never read-modify-write stock or booking status.
+   (`decrementIfAvailable`, `admitOne`); never read-modify-write stock, admissions or booking status.
 6. **Don't leak internals in errors.** Unexpected exceptions return a generic message; details go to
    the SLF4J log only. Don't reveal whether an email is registered.
 7. **Escape user-provided text in emails** (`EmailService.escapeHtml`).

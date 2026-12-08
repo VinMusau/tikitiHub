@@ -74,6 +74,8 @@ export interface Booking {
   status: 'PURCHASED' | 'REDEEMED' | string;
   createdAt: string;
   scannedAt?: string | null;
+  /** People let in so far on this booking's QR code (one scan each), out of quantity. */
+  admittedCount: number;
 }
 
 /** PricingService.Quote — exactly what an STK push for this tier and quantity will charge. */

@@ -87,9 +87,10 @@ public class BookingController {
     }
 
     /**
-     * Gate scan. The scanner must manage the event being scanned for (its organizer or an admin), and the
-     * PURCHASED -> REDEEMED flip is a single conditional UPDATE, so two gates scanning the same QR at the
-     * same moment can't both let it in. Failed scans are rate limited per scanner (see PurchaseRateLimits).
+     * Gate scan. The scanner must manage the event being scanned for (its organizer or an admin). Each scan
+     * admits one person, up to the booking's quantity, through a single conditional UPDATE, so gates scanning
+     * the same QR at the same moment can't let in more people than were paid for. Failed scans are rate
+     * limited per scanner (see PurchaseRateLimits).
      */
     @PostMapping("/redeem")
     @Transactional
@@ -113,14 +114,24 @@ public class BookingController {
                     .body(Map.of("error", "WRONG EVENT GATE! This ticket is registered for a different event."));
         }
 
-        if (bookingRepository.markRedeemedIfUnused(booking.getId(), LocalDateTime.now()) == 0) {
-            LocalDateTime scannedAt = bookingRepository.findById(booking.getId())
-                    .map(Booking::getScannedAt).orElse(null);
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(Map.of("error", "ALREADY USED! Scanned at " + scannedAt));
+        boolean admitted = bookingRepository.admitOne(booking.getId(), LocalDateTime.now()) == 1;
+        // admitOne clears the persistence context, so this reads the count the UPDATE left behind.
+        Booking after = bookingRepository.findById(booking.getId()).orElse(booking);
+        int quantity = after.getQuantity() != null ? after.getQuantity() : 1;
+        int admittedCount = after.getAdmittedCount() != null ? after.getAdmittedCount() : 0;
+        String progress = admittedCount + " of " + quantity + " admitted";
+
+        if (!admitted) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                    "error", "ALREADY USED! " + progress + ". Last scan at " + after.getScannedAt(),
+                    "admittedCount", admittedCount,
+                    "quantity", quantity));
         }
 
-        return ResponseEntity.ok(Map.of("message", "ACCESS GRANTED! Enjoy the show."));
+        String message = quantity == 1
+                ? "ACCESS GRANTED! Enjoy the show."
+                : "ACCESS GRANTED! Admit one: " + progress + ".";
+        return ResponseEntity.ok(Map.of("message", message, "admittedCount", admittedCount, "quantity", quantity));
     }
 
     @GetMapping("/my-bookings")
