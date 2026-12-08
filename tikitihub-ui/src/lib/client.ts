@@ -17,7 +17,7 @@ const apiClient = axios.create({
 
 // ---------- CSRF ----------
 // Writes made with the session cookie must also carry a CSRF token. It comes from GET /auth/csrf
-// (which sets the matching HttpOnly cookie) and is kept only in memory.
+// (which sets the matching HttpOnly cookie) and is kept only in memory. One token lasts the whole session.
 const UNSAFE_METHODS = new Set(['post', 'put', 'patch', 'delete']);
 let csrfToken: string | null = null;
 let csrfRequest: Promise<string> | null = null;
@@ -46,8 +46,16 @@ interface RetriableConfig extends AxiosRequestConfig {
   csrfRetried?: boolean;
 }
 
+// The API issues a new CSRF token at sign-in and sign-out, so the one in memory is stale after either.
+const CSRF_RESETTING_PATHS = new Set(['/auth/login', '/auth/logout']);
+
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (response.config.url && CSRF_RESETTING_PATHS.has(response.config.url)) {
+      csrfToken = null;
+    }
+    return response;
+  },
   async (error: unknown) => {
     if (!isAxiosError(error) || !error.response) {
       return Promise.reject(error);

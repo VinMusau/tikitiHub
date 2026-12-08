@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { isAxiosError } from 'axios';
 import apiClient from '../lib/client';
 import { apiErrorMessage } from '../lib/apiError';
 import type { Booking } from '../types';
@@ -6,6 +7,20 @@ import type { Booking } from '../types';
 export interface ScanResponse {
   success: boolean;
   message: string;
+  /** The scanned ticket's tier, when the server could identify the ticket. */
+  tierName?: string;
+}
+
+interface ScanBody {
+  message?: string;
+  tierName?: string;
+}
+
+export interface GateScanRequest {
+  qrRedemptionToken: string;
+  eventId: number;
+  /** Only for a single-tier gate: tickets for other tiers are turned away. */
+  ticketTierId?: number;
 }
 
 interface BookingState {
@@ -13,7 +28,7 @@ interface BookingState {
   loading: boolean;
   error: string | null;
   fetchUserBookings: () => Promise<void>;
-  redeemTicketGateScan: (payload: { qrRedemptionToken: string; eventId: string | number }) => Promise<ScanResponse>;
+  redeemTicketGateScan: (payload: GateScanRequest) => Promise<ScanResponse>;
 }
 
 export const useBookingStore = create<BookingState>((set) => ({
@@ -33,10 +48,11 @@ export const useBookingStore = create<BookingState>((set) => ({
 
   redeemTicketGateScan: async (payload) => {
     try {
-      const { data } = await apiClient.post<{ message: string }>('/bookings/redeem', payload);
-      return { success: true, message: data.message };
+      const { data } = await apiClient.post<ScanBody>('/bookings/redeem', payload);
+      return { success: true, message: data.message ?? 'Access granted.', tierName: data.tierName };
     } catch (error: unknown) {
-      return { success: false, message: apiErrorMessage(error, 'Scan verification failed.') };
+      const tierName = isAxiosError<ScanBody>(error) ? error.response?.data?.tierName : undefined;
+      return { success: false, message: apiErrorMessage(error, 'Scan verification failed.'), tierName };
     }
   },
 }));
