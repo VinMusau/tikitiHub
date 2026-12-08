@@ -115,17 +115,14 @@ export default function AgentDashboard() {
   // Update selected tier whenever selected event changes
   const handleEventChange = (eventId: string | number) => {
     setSelectedEventId(eventId);
-    const selectedEvt = events.find((e) => String(e.id) === String(eventId));
-    if (selectedEvt && selectedEvt.tiers && selectedEvt.tiers.length > 0) {
-      setSelectedTierId(selectedEvt.tiers[0].id ?? '');
-    } else {
-      setSelectedTierId('');
-    }
+    // Tier ids belong to one event, so a new event starts back at "any tier".
+    setSelectedTierId('');
   };
 
   const selectedEventId: string | number = chosenEventId || events[0]?.id || '';
   const currentSelectedEvent = events.find((e) => String(e.id) === String(selectedEventId));
-  const selectedTierId: string | number = chosenTierId || currentSelectedEvent?.tiers?.[0]?.id || '';
+  // '' means the gate admits every tier; a tier id makes it a single-tier gate (e.g. the VIP entrance).
+  const selectedTierId: string | number = chosenTierId;
 
   // ---------- Fast lookup: eventId -> sales row ----------
   const salesByEventId = new Map<number, OrganizerSalesRow>(
@@ -258,10 +255,9 @@ export default function AgentDashboard() {
     setScanStatus(result);
     setScanLoading(false);
 
-    const activeTierName = currentSelectedEvent?.tiers?.find((t) => String(t.id) === String(selectedTierId))?.name;
-
     setRecentScans(prev => [
-      { token: targetToken, time: new Date().toLocaleTimeString(), success: result.success, tier: activeTierName },
+      // The ticket's own tier as the server reports it, not the tier the gate is set to.
+      { token: targetToken, time: new Date().toLocaleTimeString(), success: result.success, tier: result.tierName },
       ...prev.slice(0, 4)
     ]);
 
@@ -802,15 +798,12 @@ export default function AgentDashboard() {
                   onChange={(e) => setSelectedTierId(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-purple-500 disabled:opacity-50"
                 >
-                  {currentSelectedEvent?.tiers && currentSelectedEvent.tiers.length > 0 ? (
-                    currentSelectedEvent.tiers.map((tier) => (
-                      <option key={tier.id} value={tier.id}>
-                        {tier.name} (Kes {tier.price})
-                      </option>
-                    ))
-                  ) : (
-                    <option value="">General Entry (No Tiers)</option>
-                  )}
+                  <option value="">Any tier (admit all)</option>
+                  {(currentSelectedEvent?.tiers ?? []).map((tier) => (
+                    <option key={tier.id} value={tier.id ?? ''}>
+                      {tier.name} only (Kes {tier.price})
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
