@@ -39,7 +39,9 @@ import com.example.tikitihub.service.PricingService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import com.example.tikitihub.dto.PaymentStatusResponse;
 import com.example.tikitihub.dto.StkPushRequest;
+import com.example.tikitihub.model.TicketStatus;
 import com.example.tikitihub.exception.ResourceNotFoundException;
 import com.example.tikitihub.exception.UnauthorizedException;
 import com.example.tikitihub.exception.BusinessRuleException;
@@ -109,8 +111,6 @@ public class PaymentController {
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         String currentUserEmail = authentication.getName();
-        // Before any lookup or Daraja call; only requests that passed validation count.
-        rateLimits.acquireStkPush(currentUserEmail, phone);
         User buyer = userRepository.findByEmail(currentUserEmail)
                 .orElseThrow(() -> new UnauthorizedException("Buyer account profile not found"));
 
@@ -122,11 +122,27 @@ public class PaymentController {
             throw new BusinessRuleException("Tier " + tierId + " is not linked to an event");
         }
 
+        // Only ask for money for tickets that can be issued. The callback's conditional decrement is still the
+        // final guard (two buyers can race for the last tickets), but this stops the obvious cases before the
+        // customer is charged: past, cancelled or sold-out events, and more tickets than the tier has left.
+        if (eventTicket.getStatus() != TicketStatus.UPCOMING) {
+            throw new BusinessRuleException("This event is no longer on sale");
+        }
+        int remaining = tier.getRemainingQuantity() == null ? 0 : tier.getRemainingQuantity();
+        if (remaining < quantity) {
+            throw new BusinessRuleException(remaining == 0
+                    ? "This ticket tier is sold out"
+                    : "Only " + remaining + " ticket" + (remaining == 1 ? "" : "s") + " left in this tier");
+        }
+
         // The server prices the order; the client never sends an amount.
         BigDecimal total = pricingService.quote(tier, quantity).total();
         if (total.signum() < 1) {
             throw new BusinessRuleException("Computed amount is too low to process");
         }
+
+        // Counted only for pushes that would actually reach Safaricom: requests refused above don't use the limit.
+        rateLimits.acquireStkPush(currentUserEmail, phone);
 
         String amount = total.toPlainString();
         Map<String, String> mpesaResponse = mpesaService.initiateStkPush(phone, amount, "TierRef-" + tierId);
@@ -148,6 +164,18 @@ public class PaymentController {
         }
 
         return ResponseEntity.ok(mpesaResponse);
+    }
+
+    /**
+     * How the caller's STK push ended. Another customer's payment (or an unknown id) is a 404, so ids can't be
+     * probed. The checkout page polls this instead of guessing from the booking list.
+     */
+    @GetMapping("/{checkoutRequestId}/status")
+    public ResponseEntity<PaymentStatusResponse> paymentStatus(@PathVariable String checkoutRequestId) {
+        String caller = SecurityContextHolder.getContext().getAuthentication().getName();
+        Transaction tx = transactionRepository.findByCheckoutRequestIDAndCustomer_Email(checkoutRequestId, caller)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
+        return ResponseEntity.ok(PaymentStatusResponse.from(tx));
     }
 
     private String normalizePhone(String phone) {

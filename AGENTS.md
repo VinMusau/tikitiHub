@@ -104,7 +104,8 @@ When you add or change an endpoint, update the matcher rules in
   → `X-XSRF-TOKEN`); `lib/client.ts` handles it. MockMvc tests using `@WithMockUser` have no session cookie,
   so they skip CSRF — use a real login cookie (see `CookieAuthTest`) to test CSRF behaviour.
 - The only purchase flow is `paymentStore.initiateMpesaPush` → `POST /api/payments/stk-push` →
-  M-Pesa callback → booking. There is deliberately no direct-booking endpoint; don't add one.
+  M-Pesa callback → booking. There is deliberately no direct-booking endpoint; don't add one. Checkout learns
+  the outcome from `GET /api/payments/{checkoutRequestId}/status`, never by counting bookings.
 - The README's stack versions (React 18, Router v6) are out of date; trust `package.json`.
 
 
