@@ -6,6 +6,9 @@ import { useAuthStore } from '../stores/authStore';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 
+/** BCrypt uses only the first 72 bytes of a password; the server refuses longer ones. */
+const MAX_PASSWORD_BYTES = 72;
+
 export const Register: React.FC = () => {
   const navigate = useNavigate();
   const register = useAuthStore((state) => state.register);
@@ -19,12 +22,17 @@ export const Register: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // Same rules as AuthController.passwordProblem. A "symbol" is anything that isn't an ASCII letter or digit.
+  const passwordBytes = new TextEncoder().encode(formData.password).length;
   const requirements = [
     { label: 'Minimum 8 characters long', value: formData.password.length >= 8 },
     { label: 'At least one uppercase letter (A-Z)', value: /[A-Z]/.test(formData.password) },
     { label: 'At least one lowercase letter (a-z)', value: /[a-z]/.test(formData.password) },
     { label: 'At least one digit (0-9)', value: /[0-9]/.test(formData.password) },
-    { label: 'At least one special character (@$!%*?&)', value: /[@$!%*?&]/.test(formData.password) },
+    { label: 'At least one symbol or space (e.g. - _ # @ !)', value: /[^A-Za-z0-9]/.test(formData.password) },
+    ...(passwordBytes > MAX_PASSWORD_BYTES
+      ? [{ label: `No more than ${MAX_PASSWORD_BYTES} characters`, value: false }]
+      : []),
   ];
 
   const isPasswordSecure = requirements.every((req) => req.value);
