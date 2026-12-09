@@ -1,5 +1,6 @@
 package com.example.tikitihub.controller.auth;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
@@ -66,7 +67,27 @@ public class AuthController {
     private static final Map<String, String> REGISTRATION_ACCEPTED = Map.of(
             "message", "Registration received. Check your email for a verification link.");
 
-    private static final Pattern PASSWORD_PATTERN = Pattern.compile("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&])[A-Za-z\\d@$!%*?&]{8,}$");
+    /** BCrypt only uses the first 72 bytes of a password, and Spring Security refuses longer ones outright. */
+    static final int MAX_PASSWORD_BYTES = 72;
+
+    /**
+     * The rules the signup page lists, checked one at a time so a refusal can say which one was missed. A "symbol"
+     * is anything that isn't an ASCII letter or digit (a space, "-", "_", "#", "£", ...), so generated passwords work.
+     * Returns null when the password is acceptable.
+     */
+    static String passwordProblem(String password) {
+        if (password == null || password.length() < 8) return "Password must be at least 8 characters long.";
+        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            return "Password must be at most " + MAX_PASSWORD_BYTES + " characters long.";
+        }
+        if (password.chars().noneMatch(c -> c >= 'A' && c <= 'Z')) return "Password must contain an uppercase letter (A-Z).";
+        if (password.chars().noneMatch(c -> c >= 'a' && c <= 'z')) return "Password must contain a lowercase letter (a-z).";
+        if (password.chars().noneMatch(c -> c >= '0' && c <= '9')) return "Password must contain a digit (0-9).";
+        if (password.chars().allMatch(c -> (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) {
+            return "Password must contain a symbol or space, such as - _ # @ or !.";
+        }
+        return null;
+    }
 
     public AuthController(UserRepository userRepository, 
                           PasswordEncoder passwordEncoder, 
@@ -103,10 +124,9 @@ public class AuthController {
         if (fullName.isEmpty() || fullName.length() > 100) {
             return ResponseEntity.badRequest().body(Map.of("error", "Please enter your full name (up to 100 characters)."));
         }
-        if (password == null || !PASSWORD_PATTERN.matcher(password).matches()) {
-            return ResponseEntity.badRequest().body(Map.of(
-                "error", "Password must be at least 8 characters long, contain at least one uppercase letter, one lowercase letter, one digit, and one special character."
-            ));
+        String passwordProblem = passwordProblem(password);
+        if (passwordProblem != null) {
+            return ResponseEntity.badRequest().body(Map.of("error", passwordProblem));
         }
 
         // Hash up front on every path so a known email doesn't answer measurably faster than a new one.
