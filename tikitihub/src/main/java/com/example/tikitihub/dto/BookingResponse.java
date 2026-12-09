@@ -23,7 +23,9 @@ public record BookingResponse(
         LocalDateTime createdAt,
         LocalDateTime scannedAt,
         /** People let in so far on this booking's QR code, out of {@code quantity}. */
-        Integer admittedCount
+        Integer admittedCount,
+        /** The buyer's name as registered, printed on the pass. Only the name: never the user entity. */
+        String buyerName
 ) {
     public static BookingResponse from(Booking b) {
         Ticket t = b.getEventTicket();
@@ -51,7 +53,8 @@ public record BookingResponse(
                 b.getStatus(),
                 b.getCreatedAt(),
                 b.getScannedAt(),
-                b.getAdmittedCount()
+                b.getAdmittedCount(),
+                b.getBuyer() != null ? b.getBuyer().getFullName() : null
         );
     }
 }

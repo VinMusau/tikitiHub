@@ -76,6 +76,8 @@ export interface Booking {
   scannedAt?: string | null;
   /** People let in so far on this booking's QR code (one scan each), out of quantity. */
   admittedCount: number;
+  /** The buyer's registered name, printed on the pass. */
+  buyerName: string | null;
 }
 
 /** PricingService.Quote — exactly what an STK push for this tier and quantity will charge. */

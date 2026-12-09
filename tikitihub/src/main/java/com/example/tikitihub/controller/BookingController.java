@@ -2,9 +2,11 @@ package com.example.tikitihub.controller;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
@@ -151,7 +153,7 @@ public class BookingController {
 
         if (!admitted) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "error", "ALREADY USED! " + progress + ". Last scan at " + after.getScannedAt(),
+                    "error", "ALREADY USED! " + progress + ". Last scan at " + describeScanTime(after.getScannedAt()),
                     "admittedCount", admittedCount,
                     "quantity", quantity,
                     "tierName", tierName));
@@ -165,6 +167,13 @@ public class BookingController {
                 "admittedCount", admittedCount,
                 "quantity", quantity,
                 "tierName", tierName));
+    }
+
+    /** Gate staff read this at a glance, e.g. "10:13 AM on 8 Dec 2026", in the venue's time zone (TimeZoneConfig). */
+    private static final DateTimeFormatter SCAN_TIME = DateTimeFormatter.ofPattern("h:mm a 'on' d MMM yyyy", Locale.ENGLISH);
+
+    static String describeScanTime(LocalDateTime scannedAt) {
+        return scannedAt == null ? "an earlier scan" : SCAN_TIME.format(scannedAt);
     }
 
     @GetMapping("/my-bookings")
