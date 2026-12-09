@@ -74,6 +74,8 @@ export interface Booking {
   status: 'PURCHASED' | 'REDEEMED' | string;
   createdAt: string;
   scannedAt?: string | null;
+  /** People let in so far on this booking's QR code (one scan each), out of quantity. */
+  admittedCount: number;
   /** The buyer's registered name, printed on the pass. */
   buyerName: string | null;
 }

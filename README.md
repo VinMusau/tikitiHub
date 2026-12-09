@@ -318,7 +318,7 @@ A `POST`/`PUT`/`DELETE` that carries the session cookie also needs an `X-XSRF-TO
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| `POST` | `/bookings/redeem` | Event's organizer or `ROLE_ADMIN` | Gate scan (each QR admits once, even under concurrent scans). Optional `ticketTierId` makes it a single-tier gate: other tiers get `409` and stay unused. Responses include the ticket's `tierName`. Too many failed scans (unknown code, another event's, or another tier's) block the scanner briefly: `429` with `Retry-After` |
+| `POST` | `/bookings/redeem` | Event's organizer or `ROLE_ADMIN` | Gate scan. A booking's QR admits up to its quantity, one person per scan (never more, even under concurrent scans); the response says e.g. `2 of 3 admitted`. Optional `ticketTierId` makes it a single-tier gate: other tiers get `409` and stay unused. Responses include the ticket's `tierName`. Too many failed scans (unknown code, another event's, or another tier's) block the scanner briefly: `429` with `Retry-After` |
 | `GET` | `/bookings/my-bookings` | Authenticated | Own ticket wallet |
 | `GET` | `/bookings/organizer-sales` | `ROLE_AGENT` | Per-event / per-tier sales metrics |
 

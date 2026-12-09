@@ -154,7 +154,7 @@ export const TicketDownloader: React.FC<TicketDownloaderProps> = ({ booking }) =
             </div>
             <div>
               <span className="block text-[9px] uppercase tracking-wider font-bold" style={{ color: '#52525b' }}>Quantity</span>
-              <span className="block text-sm font-bold mt-0.5" style={{ color: '#e4e4e7' }}>{booking.quantity} Ticket(s)</span>
+              <span className="block text-sm font-bold mt-0.5" style={{ color: '#e4e4e7' }}>{booking.quantity === 1 ? 'Admits 1' : `Admits ${booking.quantity}, one scan each`}</span>
             </div>
           </div>
 

@@ -105,10 +105,11 @@ public class BookingController {
     }
 
     /**
-     * Gate scan. The scanner must manage the event being scanned for (its organizer or an admin), and the
-     * PURCHASED -> REDEEMED flip is a single conditional UPDATE, so two gates scanning the same QR at the
-     * same moment can't both let it in. A gate set to one tier turns away other tiers' tickets without using
-     * them up. Failed scans are rate limited per scanner (see PurchaseRateLimits).
+     * Gate scan. The scanner must manage the event being scanned for (its organizer or an admin). Each scan
+     * admits one person, up to the booking's quantity, through a single conditional UPDATE, so gates scanning
+     * the same QR at the same moment can't let in more people than were paid for. A gate set to one tier turns
+     * away other tiers' tickets without using them up. Failed scans are rate limited per scanner (see
+     * PurchaseRateLimits).
      */
     @PostMapping("/redeem")
     @Transactional
@@ -143,15 +144,29 @@ public class BookingController {
                     "tierName", tierName));
         }
 
-        if (bookingRepository.markRedeemedIfUnused(booking.getId(), LocalDateTime.now()) == 0) {
-            LocalDateTime scannedAt = bookingRepository.findById(booking.getId())
-                    .map(Booking::getScannedAt).orElse(null);
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(Map.of("error", "ALREADY USED! Scanned at " + describeScanTime(scannedAt),
-                            "tierName", tierName));
+        boolean admitted = bookingRepository.admitOne(booking.getId(), LocalDateTime.now()) == 1;
+        // admitOne clears the persistence context, so this reads the count the UPDATE left behind.
+        Booking after = bookingRepository.findById(booking.getId()).orElse(booking);
+        int quantity = after.getQuantity() != null ? after.getQuantity() : 1;
+        int admittedCount = after.getAdmittedCount() != null ? after.getAdmittedCount() : 0;
+        String progress = admittedCount + " of " + quantity + " admitted";
+
+        if (!admitted) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                    "error", "ALREADY USED! " + progress + ". Last scan at " + describeScanTime(after.getScannedAt()),
+                    "admittedCount", admittedCount,
+                    "quantity", quantity,
+                    "tierName", tierName));
         }
 
-        return ResponseEntity.ok(Map.of("message", "ACCESS GRANTED! Enjoy the show.", "tierName", tierName));
+        String message = quantity == 1
+                ? "ACCESS GRANTED! Enjoy the show."
+                : "ACCESS GRANTED! Admit one: " + progress + ".";
+        return ResponseEntity.ok(Map.of(
+                "message", message,
+                "admittedCount", admittedCount,
+                "quantity", quantity,
+                "tierName", tierName));
     }
 
     /** Gate staff read this at a glance, e.g. "10:13 AM on 8 Dec 2026", in the venue's time zone (TimeZoneConfig). */

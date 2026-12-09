@@ -45,7 +45,12 @@ public class Booking {
     @Column(nullable = false)
     private String status;
 
+    /** People let in on this booking's QR code so far, at most {@code quantity}. Only changed by admitOne. */
+    @Column(nullable = false)
+    private Integer admittedCount = 0;
+
     private LocalDateTime createdAt;
+    /** The latest admission. */
     private LocalDateTime scannedAt;
 
     @PrePersist

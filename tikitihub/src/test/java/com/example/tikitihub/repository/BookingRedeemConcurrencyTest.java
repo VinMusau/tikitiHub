@@ -71,7 +71,7 @@ class BookingRedeemConcurrencyTest {
                 try {
                     start.await();
                     Integer updated = new TransactionTemplate(txManager).execute(
-                            s -> bookingRepo.markRedeemedIfUnused(bookingId, LocalDateTime.now()));
+                            s -> bookingRepo.admitOne(bookingId, LocalDateTime.now()));
                     if (updated != null && updated == 1) admitted.incrementAndGet();
                     else rejected.incrementAndGet();
                 } catch (Exception e) {

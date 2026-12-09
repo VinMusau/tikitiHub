@@ -100,7 +100,7 @@ class BookingDisplayTest {
 
         assertThat(second.getStatus()).isEqualTo(409);
         String error = second.getContentAsString();
-        assertThat(error).containsPattern("ALREADY USED! Scanned at \\d{1,2}:\\d{2} [AP]M on \\d{1,2} [A-Z][a-z]{2} \\d{4}");
+        assertThat(error).containsPattern("ALREADY USED! 1 of 1 admitted. Last scan at \\d{1,2}:\\d{2} [AP]M on \\d{1,2} [A-Z][a-z]{2} \\d{4}");
         assertThat(error).as("no raw ISO timestamp").doesNotContainPattern("\\d{4}-\\d{2}-\\d{2}T");
     }
 
