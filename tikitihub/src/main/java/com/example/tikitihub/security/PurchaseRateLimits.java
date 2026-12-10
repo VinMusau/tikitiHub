@@ -59,6 +59,12 @@ public class PurchaseRateLimits {
         }
     }
 
+    /** Undoes one {@link #acquireStkPush}, for a push that never left the server (Daraja unreachable or refused it). */
+    public void releaseStkPush(String accountEmail, String phone) {
+        rateLimiter.release("stk-account:" + key(accountEmail));
+        rateLimiter.release("stk-phone:" + phone);
+    }
+
     /** Throws if {@code scannerEmail} has had too many failed scans recently. Records nothing. */
     public void checkScanAllowed(String scannerEmail) {
         long retryAfter = rateLimiter.retryAfter("redeem-failed:" + key(scannerEmail), redeemFailedPerAccount);

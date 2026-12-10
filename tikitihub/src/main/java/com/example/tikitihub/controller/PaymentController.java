@@ -45,6 +45,7 @@ import com.example.tikitihub.model.TicketStatus;
 import com.example.tikitihub.exception.ResourceNotFoundException;
 import com.example.tikitihub.exception.UnauthorizedException;
 import com.example.tikitihub.exception.BusinessRuleException;
+import com.example.tikitihub.exception.MpesaUnavailableException;
 import com.example.tikitihub.security.PurchaseRateLimits;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -145,7 +146,17 @@ public class PaymentController {
         rateLimits.acquireStkPush(currentUserEmail, phone);
 
         String amount = total.toPlainString();
-        Map<String, String> mpesaResponse = mpesaService.initiateStkPush(phone, amount, "TierRef-" + tierId);
+        Map<String, String> mpesaResponse;
+        try {
+            mpesaResponse = mpesaService.initiateStkPush(phone, amount, "TierRef-" + tierId);
+        } catch (MpesaUnavailableException e) {
+            // Nothing reached the customer's phone, so this attempt shouldn't count against them. A push that
+            // may have gone out still counts: it could have produced a PIN prompt.
+            if (!e.pushMayHaveBeenSent()) {
+                rateLimits.releaseStkPush(currentUserEmail, phone);
+            }
+            throw e;
+        }
 
         if (mpesaResponse != null && "0".equals(mpesaResponse.get("ResponseCode"))) {
             Transaction pendingTransaction = new Transaction();
