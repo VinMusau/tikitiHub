@@ -5,7 +5,7 @@ import { useAuthStore } from '../stores/authStore';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 import Card from '../components/common/Card';
-import { ShieldCheck, CreditCard, ShoppingBag, ArrowLeft, AlertCircle, Phone } from 'lucide-react';
+import { ShieldCheck, ShoppingBag, ArrowLeft, AlertCircle, Phone } from 'lucide-react';
 import { usePaymentStore } from '../stores/paymentStore';
 
 /** How long to wait for M-Pesa to confirm before telling the customer to check back. */
@@ -29,7 +29,6 @@ export default function Checkout() {
   const checkPaymentStatus = usePaymentStore((s) => s.checkPaymentStatus);
   const stopWaiting = usePaymentStore((s) => s.stopWaiting);
 
-  const [paymentMethod, setPaymentMethod] = useState('mpesa');
   const [mpesaPhone, setMpesaPhone] = useState('');
   // The cart line being paid for. It leaves the cart only once the payment is confirmed.
   const [payingLine, setPayingLine] = useState<{ eventId: number; tierId: number } | null>(null);
@@ -118,7 +117,7 @@ export default function Checkout() {
   const handleCheckout = async () => {
     const targetItem = payingItem;
 
-    if (paymentMethod !== "mpesa" || !targetItem) return;
+    if (!targetItem) return;
 
     // A tier without an id can't be paid for: the server prices the order from the tier id.
     const tierId = targetItem.tier?.id;
@@ -205,76 +204,23 @@ export default function Checkout() {
             </div>
           </Card>
 
-          {/* Payment Form Block */}
+          {/* Payment: M-Pesa STK push is the only way to pay. */}
           <Card className="p-6 bg-white border border-slate-200 rounded-2xl shadow-2xs">
             <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider mb-4 flex items-center gap-1.5">
-              <CreditCard className="w-4 h-4 text-indigo-600" /> Payment
-              Parameters
+              <Phone className="w-4 h-4 text-indigo-600" /> Pay with M-Pesa
             </h3>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
-                  Gateway Protocol
-                </label>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
-                >
-                  <option value="mpesa">
-                    Lipa Na M-Pesa Online (STK Push)
-                  </option>
-                  <option value="credit">
-                    Credit Card (Simulation Gateway)
-                  </option>
-                </select>
-              </div>
-
-              {paymentMethod === "mpesa" ? (
-                <div className="p-4 bg-emerald-50/50 border border-emerald-100 rounded-2xl space-y-3">
-                  <div className="flex items-center gap-2 text-emerald-800 text-xs font-bold mb-1">
-                    <Phone className="w-4 h-4" /> M-Pesa Direct STK Push
-                  </div>
-                  <p className="text-[11px] text-slate-500 leading-relaxed mb-2">
-                    Enter your active Safaricom phone number below. A secure PIN
-                    prompt menu will be sent to your device.
-                  </p>
-                  <Input
-                    label="M-Pesa Mobile Number"
-                    placeholder="e.g. 0712345678"
-                    value={mpesaPhone}
-                    onChange={(e) => setMpesaPhone(e.target.value)}
-                    className="text-xs font-mono tracking-wide"
-                  />
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <Input
-                    label="Card Number"
-                    placeholder="1234 5678 9012 3456"
-                    className="text-xs"
-                  />
-                  <div className="grid grid-cols-2 gap-4">
-                    <Input
-                      label="Expiry Date"
-                      placeholder="MM/YY"
-                      className="text-xs"
-                    />
-                    <Input
-                      label="CVV"
-                      placeholder="123"
-                      type="password"
-                      maxLength={4}
-                      className="text-xs"
-                    />
-                  </div>
-                  <Input
-                    label="Name on Card"
-                    placeholder="John Doe"
-                    className="text-xs"
-                  />
-                </div>
-              )}
+            <div className="p-4 bg-emerald-50/50 border border-emerald-100 rounded-2xl space-y-3">
+              <p className="text-[11px] text-slate-500 leading-relaxed mb-2">
+                Enter your active Safaricom phone number below. A secure PIN
+                prompt menu will be sent to your device.
+              </p>
+              <Input
+                label="M-Pesa Mobile Number"
+                placeholder="e.g. 0712345678"
+                value={mpesaPhone}
+                onChange={(e) => setMpesaPhone(e.target.value)}
+                className="text-xs font-mono tracking-wide"
+              />
             </div>
           </Card>
         </div>
@@ -333,9 +279,7 @@ export default function Checkout() {
                 ? "Processing Order..."
                 : checkoutRequestId
                   ? "Waiting for M-Pesa confirmation..."
-                  : paymentMethod === "mpesa"
-                  ? "Prompt M-Pesa STK Menu"
-                  : "Authorize & Book Tickets"}
+                  : "Prompt M-Pesa STK Menu"}
             </Button>
 
             <span className="block text-[10px] text-slate-400 text-center mt-3 leading-relaxed">
