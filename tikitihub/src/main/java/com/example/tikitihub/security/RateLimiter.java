@@ -70,6 +70,18 @@ public class RateLimiter {
         return secondsLeft(w, now);
     }
 
+    /**
+     * Gives back one attempt recorded by {@link #tryAcquire}, for an attempt that turned out not to count (e.g. a
+     * payment request that never left the server). Does nothing once the window has reset.
+     */
+    public void release(String key) {
+        long now = clock.millis();
+        Window w = windows.get(key);
+        if (w != null && !w.expiredAt(now)) {
+            w.count().updateAndGet(c -> Math.max(0, c - 1));
+        }
+    }
+
     private static long secondsLeft(Window w, long now) {
         long remainingMillis = w.startMillis() + w.lengthMillis() - now;
         return Math.max(1, (remainingMillis + 999) / 1000);

@@ -54,6 +54,21 @@ public class GlobalExceptionHandler {
                 ));
     }
 
+    /**
+     * Daraja is down or refused the request. The customer is told they haven't been charged and, if the push may
+     * still reach their phone, not to enter their PIN: a payment we have no record of would need a manual refund.
+     */
+    @ExceptionHandler(MpesaUnavailableException.class)
+    public ResponseEntity<Map<String, Object>> handleMpesaUnavailable(MpesaUnavailableException ex) {
+        log.warn("M-Pesa unavailable (pushMayHaveBeenSent={}): {}", ex.pushMayHaveBeenSent(), ex.getMessage(), ex);
+        String message = ex.pushMayHaveBeenSent()
+                ? "M-Pesa didn't confirm your payment request, and you have not been charged. If an M-Pesa prompt "
+                        + "still appears on your phone, don't enter your PIN. Please try again in a few minutes."
+                : "We couldn't reach M-Pesa to start your payment, so you have not been charged. "
+                        + "Please try again in a few minutes.";
+        return build(HttpStatus.SERVICE_UNAVAILABLE, message, "PaymentProviderUnavailable");
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<Map<String, Object>> handleAuthException(AuthenticationException ex) {
         return build(HttpStatus.UNAUTHORIZED, "Invalid email or password", "AuthenticationException");
