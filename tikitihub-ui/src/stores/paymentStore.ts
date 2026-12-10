@@ -20,6 +20,9 @@ interface PaymentState {
   /** Ask the server what this purchase will cost. The checkout page shows this, never its own sums. */
   fetchQuote: (tierId: number, quantity: number) => Promise<void>;
 
+  /** The same quote, returned instead of stored, for pages other than checkout (e.g. the event page). */
+  quoteFor: (tierId: number, quantity: number) => Promise<PriceQuote>;
+
   /**
    * Trigger M-Pesa STK push for a specific tier purchase. The server computes the amount — the client
    * does not send it.
@@ -61,11 +64,15 @@ export const usePaymentStore = create<PaymentState>((set, get) => ({
   quote: null,
   quoteError: null,
 
+  quoteFor: async (tierId, quantity) => {
+    const { data } = await apiClient.get<PriceQuote>('/payments/quote', { params: { tierId, quantity } });
+    return data;
+  },
+
   fetchQuote: async (tierId, quantity) => {
     set({ quote: null, quoteError: null });
     try {
-      const { data } = await apiClient.get<PriceQuote>('/payments/quote', { params: { tierId, quantity } });
-      set({ quote: data });
+      set({ quote: await get().quoteFor(tierId, quantity) });
     } catch (error: unknown) {
       set({ quoteError: apiErrorMessage(error, 'Could not price this order. Please try again.') });
     }

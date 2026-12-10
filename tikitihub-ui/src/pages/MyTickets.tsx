@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import { useBookingStore } from '../stores/useBookingStore';
 import { Ticket, Calendar, Clock, MapPin, ArrowRight, ShieldCheck, HelpCircle, Check, AlertCircle } from 'lucide-react';
+import { formatEventDate, formatEventTime } from '../lib/dates';
 import { TicketDownloader } from '../components/TicketDownloader';
 
 export default function MyTickets() {
@@ -42,17 +43,20 @@ export default function MyTickets() {
     return <div className="text-center py-16 text-slate-400 font-medium text-xs">Loading secured passes...</div>;
   }
 
+  // The name the user registered with, falling back to their email (#28).
+  const displayName = user.fullName?.trim() || user.email;
+
   return (
     <div className="space-y-8 max-w-6xl mx-auto px-4 py-8 text-slate-800 bg-slate-50/30 min-h-screen">
       {/* Profile summary card */}
       <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs flex flex-col md:flex-row items-center md:items-start justify-between gap-6">
         <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
           <div className="w-16 h-16 bg-indigo-600 text-white font-black rounded-full flex items-center justify-center text-xl uppercase shadow-xs">
-            {user.email.substring(0, 2)}
+            {initialsOf(displayName)}
           </div>
           <div>
             <h1 className="text-xl font-black text-slate-900 tracking-tight">
-              {user.email || "TikitiHub Attendee"}
+              {displayName}
             </h1>
             <p className="text-xs text-slate-400 mt-1">
               Role Type:{" "}
@@ -197,18 +201,11 @@ export default function MyTickets() {
                     <div className="grid grid-cols-2 gap-3 mt-4 text-[11px] text-slate-500 font-medium">
                       <span className="flex items-center gap-1">
                         <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                        {rawEventDate
-                          ? new Date(rawEventDate).toLocaleDateString()
-                          : "Upcoming"}
+                        {formatEventDate(rawEventDate, { fallback: "Upcoming" })}
                       </span>
                       <span className="flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5 text-slate-400" />
-                        {rawEventDate
-                          ? new Date(rawEventDate).toLocaleTimeString([], {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })
-                          : "18:00"}
+                        {formatEventTime(rawEventDate, "Time to be confirmed")}
                       </span>
                       <span className="flex items-center gap-1 col-span-2">
                         <MapPin className="w-3.5 h-3.5 text-slate-400" />
@@ -301,4 +298,11 @@ export default function MyTickets() {
       </div>
     </div>
   );
+}
+
+/** "WK" for "Wanjiku Kamau"; the first two letters for a single word or an email. */
+function initialsOf(name: string): string {
+  const words = name.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  return name.substring(0, 2).toUpperCase();
 }

@@ -80,6 +80,28 @@ class CookieAuthTest {
     }
 
     @Test
+    void loginAndMeIncludeTheUsersNameButNothingSecret() throws Exception {
+        // Its own account: logins are limited per account, and the other tests here already use EMAIL a lot.
+        User named = new User();
+        named.setEmail("named-user@example.com");
+        named.setFullName("Cookie User");
+        named.setPassword(passwordEncoder.encode(PASSWORD));
+        named.setRole(UserRole.ROLE_CUSTOMER);
+        named.setEnabled(true);
+        userRepo.save(named);
+        MockHttpServletResponse login = mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"named-user@example.com\", \"password\": \"%s\"}".formatted(PASSWORD)))
+                .andReturn().getResponse();
+        String me = mockMvc.perform(get("/api/auth/me").cookie(sessionCookie(login))).andReturn().getResponse()
+                .getContentAsString();
+
+        // The profile header shows the name instead of the email twice (#28).
+        assertThat(login.getContentAsString()).contains("\"fullName\":\"Cookie User\"");
+        assertThat(me).contains("\"fullName\":\"Cookie User\"");
+        assertThat(me).doesNotContain("password", "verificationToken", "$2a$");
+    }
+
+    @Test
     void meWithoutTheCookieIsUnauthorized() throws Exception {
         assertThat(mockMvc.perform(get("/api/auth/me")).andReturn().getResponse().getStatus()).isEqualTo(401);
     }

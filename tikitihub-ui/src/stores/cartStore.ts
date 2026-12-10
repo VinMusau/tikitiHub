@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { MAX_TICKETS_PER_BOOKING } from '../lib/limits';
 import type { Event, TicketTier } from '../types';
 
 export interface CartItem {
@@ -30,7 +31,7 @@ export const useCartStore = create<CartState>((set) => ({
       if (existing) {
         updated = state.items.map(item =>
           item.event.id === event.id && item.tier?.id === tier?.id
-            ? { ...item, quantity: item.quantity + quantity }
+            ? { ...item, quantity: Math.min(item.quantity + quantity, MAX_TICKETS_PER_BOOKING) }
             : item
         );
       } else {

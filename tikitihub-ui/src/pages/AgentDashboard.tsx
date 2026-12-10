@@ -10,6 +10,7 @@ import {
 import type { Html5Qrcode } from 'html5-qrcode';
 import apiClient from '../lib/client';
 import { apiErrorMessage } from '../lib/apiError';
+import { formatEventDate, formatEventTime } from '../lib/dates';
 import type { EventSales } from '../types';
 
 interface TierFormData {
@@ -257,7 +258,7 @@ export default function AgentDashboard() {
 
     setRecentScans(prev => [
       // The ticket's own tier as the server reports it, not the tier the gate is set to.
-      { token: targetToken, time: new Date().toLocaleTimeString(), success: result.success, tier: result.tierName },
+      { token: targetToken, time: formatEventTime(new Date()), success: result.success, tier: result.tierName },
       ...prev.slice(0, 4)
     ]);
 
@@ -317,7 +318,7 @@ export default function AgentDashboard() {
           </div>
           <div>
             <div className="flex items-center justify-center sm:justify-start gap-2">
-              <h1 className="text-xl font-black text-slate-900 tracking-tight">{user?.email?.split('@')[0] || 'Organizer'}</h1>
+              <h1 className="text-xl font-black text-slate-900 tracking-tight">{user?.fullName?.trim() || user?.email?.split('@')[0] || 'Organizer'}</h1>
               <span className="text-[10px] bg-purple-50 text-purple-700 border border-purple-200 font-extrabold px-2.5 py-0.5 rounded-md uppercase">
                 Verified Host
               </span>
@@ -741,7 +742,7 @@ export default function AgentDashboard() {
                         <div className="grid grid-cols-2 gap-2.5 text-xs text-slate-500 border-t border-slate-100 pt-3">
                           <span className="flex items-center gap-1.5 text-slate-600">
                             <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                            {new Date(event.eventDate).toLocaleDateString()}
+                            {formatEventDate(event.eventDate)}
                           </span>
                           <span className="flex items-center gap-1.5 text-slate-600 col-span-2">
                             <MapPin className="w-3.5 h-3.5 text-slate-400" />
