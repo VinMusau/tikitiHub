@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useEventStore } from '../stores/eventStore';
+import { formatEventDate } from '../lib/dates';
 import { Search, ArrowRight, Calendar, MapPin, Tag, SlidersHorizontal, Image as ImageIcon } from 'lucide-react';
 
 export default function Home() {
@@ -252,7 +253,7 @@ export default function Home() {
                 <div className="px-5 pb-4 pt-2 bg-white flex flex-col gap-1.5 border-t border-slate-50 text-[11px] text-slate-500 font-medium">
                   <div className="flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>{new Date(event.eventDate).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+                    <span>{formatEventDate(event.eventDate)}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />

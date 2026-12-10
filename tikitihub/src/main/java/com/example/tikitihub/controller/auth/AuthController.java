@@ -228,8 +228,10 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("headerName", csrfToken.getHeaderName(), "token", csrfToken.getToken()));
     }
 
+    /** What the frontend may know about the signed-in user. Never the entity: it holds the password hash. */
     private static Map<String, String> profileOf(User user) {
-        return Map.of("email", user.getEmail(), "role", user.getRole().name());
+        String fullName = user.getFullName() == null ? "" : user.getFullName();
+        return Map.of("email", user.getEmail(), "fullName", fullName, "role", user.getRole().name());
     }
 
     /**

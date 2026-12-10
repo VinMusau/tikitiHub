@@ -1,9 +1,11 @@
 // Field names mirror the backend DTOs (com.example.tikitihub.dto / AuthController). Money arrives as JSON
 // numbers from BigDecimal; the UI only displays it, the server computes it.
 
-/** The profile returned by POST /auth/login. */
+/** The profile returned by POST /auth/login and GET /auth/me (AuthController.profileOf). */
 export interface User {
   email: string;
+  /** Empty for accounts without a name; older saved sessions may not have it at all. */
+  fullName?: string;
   role: 'ROLE_CUSTOMER' | 'ROLE_AGENT' | 'ROLE_ADMIN' | string;
 }
 

@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useEventStore } from '../stores/eventStore';
 import { useCartStore } from '../stores/cartStore';
-import type { Event, TicketTier } from '../types';
+import { usePaymentStore } from '../stores/paymentStore';
+import { apiErrorMessage } from '../lib/apiError';
+import { MAX_TICKETS_PER_BOOKING } from '../lib/limits';
+import type { Event, PriceQuote, TicketTier } from '../types';
+import { formatEventDate, formatEventTime } from '../lib/dates';
 import { 
   ArrowLeft, Calendar, MapPin, Tag, 
   CheckCircle2, ShoppingBag, ShieldCheck, Ticket, Plus, Minus
@@ -36,6 +40,7 @@ export default function EventDetail() {
 function EventDetailView({ currentEvent }: { currentEvent: Event }) {
   const navigate = useNavigate();
   const addItem = useCartStore((s) => s.addItem);
+  const quoteFor = usePaymentStore((s) => s.quoteFor);
 
   const tiersList: TicketTier[] = currentEvent.tiers ?? [];
   // Preselect the first tier with tickets left, else the first tier.
@@ -55,7 +60,26 @@ function EventDetailView({ currentEvent }: { currentEvent: Event }) {
     : (currentEvent.remainingQuantity ?? currentEvent.totalQuantity);
 
   const isSoldOut = maxAvailable <= 0;
-  const totalPrice = activePrice * quantity;
+  const maxQuantity = Math.min(maxAvailable, MAX_TICKETS_PER_BOOKING);
+
+  // The total comes from the server's quote, fee included, exactly as checkout will charge it (#29).
+  const tierId = selectedTier?.id;
+  const [quoteState, setQuoteState] = useState<{ key: string; quote?: PriceQuote; error?: string } | null>(null);
+  const quoteKey = `${tierId}-${quantity}`;
+  useEffect(() => {
+    if (tierId == null || isSoldOut) return;
+    let cancelled = false;
+    quoteFor(tierId, quantity)
+      .then((quote) => { if (!cancelled) setQuoteState({ key: `${tierId}-${quantity}`, quote }); })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setQuoteState({ key: `${tierId}-${quantity}`, error: apiErrorMessage(err, 'The total will be shown at checkout.') });
+        }
+      });
+    return () => { cancelled = true; };
+  }, [tierId, quantity, isSoldOut, quoteFor]);
+  // Ignore an answer for an earlier tier or quantity while the new one loads.
+  const currentQuote = quoteState?.key === quoteKey ? quoteState : null;
 
   const handleTierSelect = (tier: TicketTier) => {
     setSelectedTier(tier);
@@ -74,14 +98,8 @@ function EventDetailView({ currentEvent }: { currentEvent: Event }) {
     }
   };
 
-  const eventDateObj = new Date(currentEvent.eventDate);
-  const formattedDate = !isNaN(eventDateObj.getTime())
-    ? eventDateObj.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
-    : currentEvent.eventDate;
-
-  const formattedTime = !isNaN(eventDateObj.getTime())
-    ? eventDateObj.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-    : '';
+  const formattedDate = formatEventDate(currentEvent.eventDate, { long: true, fallback: currentEvent.eventDate });
+  const formattedTime = formatEventTime(currentEvent.eventDate);
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-5xl text-slate-800">
@@ -174,10 +192,13 @@ function EventDetailView({ currentEvent }: { currentEvent: Event }) {
                   const isTierSoldOut = tierRemaining <= 0;
 
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={tier.id ?? idx}
-                      onClick={() => !isTierSoldOut && handleTierSelect(tier)}
-                      className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex justify-between items-center ${
+                      disabled={isTierSoldOut}
+                      aria-pressed={isSelected}
+                      onClick={() => handleTierSelect(tier)}
+                      className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer flex justify-between items-center ${
                         isTierSoldOut
                           ? 'bg-slate-100/70 border-slate-200 opacity-60 cursor-not-allowed'
                           : isSelected
@@ -185,12 +206,12 @@ function EventDetailView({ currentEvent }: { currentEvent: Event }) {
                           : 'bg-white border-slate-200/80 hover:border-purple-300 hover:bg-slate-50'
                       }`}
                     >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1.5">
+                      <span className="block space-y-1">
+                        <span className="flex items-center gap-1.5">
                           <span className="font-black text-xs text-slate-900">{tier.name}</span>
                           {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-purple-600" />}
-                        </div>
-                        <div className="text-[11px] text-slate-500 font-medium">
+                        </span>
+                        <span className="block text-[11px] text-slate-500 font-medium">
                           {isTierSoldOut ? (
                             <span className="text-[10px] font-bold text-rose-600 uppercase bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
                               Sold Out
@@ -198,16 +219,16 @@ function EventDetailView({ currentEvent }: { currentEvent: Event }) {
                           ) : (
                             <span>{tierRemaining} tickets left</span>
                           )}
-                        </div>
-                      </div>
+                        </span>
+                      </span>
 
-                      <div className="text-right">
+                      <span className="block text-right">
                         <span className="text-sm font-black text-slate-900 font-mono block">
                           KES {tier.price.toFixed(2)}
                         </span>
                         <span className="text-[10px] text-slate-400 font-medium">per pass</span>
-                      </div>
-                    </div>
+                      </span>
+                    </button>
                   );
                 })}
               </div>
@@ -234,7 +255,7 @@ function EventDetailView({ currentEvent }: { currentEvent: Event }) {
                   Quantity
                 </label>
                 <span className="text-[11px] text-slate-400 font-medium">
-                  {isSoldOut ? 'Unavailable' : `Max ${Math.min(maxAvailable, 10)} per booking`}
+                  {isSoldOut ? 'Unavailable' : `Max ${maxQuantity} per booking`}
                 </span>
               </div>
 
@@ -254,8 +275,8 @@ function EventDetailView({ currentEvent }: { currentEvent: Event }) {
 
                 <button
                   type="button"
-                  disabled={quantity >= Math.min(maxAvailable, 10) || isSoldOut}
-                  onClick={() => setQuantity(prev => Math.min(Math.min(maxAvailable, 10), prev + 1))}
+                  disabled={quantity >= maxQuantity || isSoldOut}
+                  onClick={() => setQuantity(prev => Math.min(maxQuantity, prev + 1))}
                   className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
@@ -273,10 +294,30 @@ function EventDetailView({ currentEvent }: { currentEvent: Event }) {
                 <span>Unit Tariff:</span>
                 <span className="font-mono font-bold text-slate-800">KES {activePrice.toFixed(2)}</span>
               </div>
-              <div className="flex justify-between text-sm font-black text-slate-900 pt-2 border-t border-slate-200/40">
-                <span>Total Amount:</span>
-                <span className="font-mono text-base text-purple-700">KES {totalPrice.toFixed(2)}</span>
-              </div>
+              {currentQuote?.quote ? (
+                <>
+                  <div className="flex justify-between">
+                    <span>Subtotal:</span>
+                    <span className="font-mono font-bold text-slate-800">KES {currentQuote.quote.subtotal.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Platform fee ({currentQuote.quote.feePercent}%):</span>
+                    <span className="font-mono font-bold text-slate-800">KES {currentQuote.quote.fee.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm font-black text-slate-900 pt-2 border-t border-slate-200/40">
+                    <span>Total:</span>
+                    <span className="font-mono text-base text-purple-700">KES {currentQuote.quote.total.toLocaleString('en-KE')}</span>
+                  </div>
+                </>
+              ) : (
+                <p className="text-[11px] text-slate-400 pt-2 border-t border-slate-200/40">
+                  {isSoldOut
+                    ? ''
+                    : tierId == null
+                    ? `Subtotal KES ${(activePrice * quantity).toFixed(2)}, before the platform fee added at checkout.`
+                    : currentQuote?.error ?? 'Calculating total…'}
+                </p>
+              )}
             </div>
 
             {/* Action CTA */}

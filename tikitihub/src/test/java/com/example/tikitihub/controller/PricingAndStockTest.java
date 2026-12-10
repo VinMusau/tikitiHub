@@ -85,14 +85,20 @@ class PricingAndStockTest {
     // ---------------------------------------------------------------- step 16: exact money, server-owned fee
 
     @Test
-    void quoteRequiresSignIn() throws Exception {
-        TicketTier tier = tierOf(createEventAs(ORGANIZER, tierJson("GA", "99.99", 10)), "GA");
+    void signedOutVisitorsCanSeeTheQuoteButNotPay() throws Exception {
+        // The event page shows the real total, fee included, before anyone signs in (#29). Paying still needs a login.
+        TicketTier tier = tierOf(createEventAs(ORGANIZER, tierJson("GA", "1000", 10)), "GA");
 
-        int status = mockMvc.perform(get("/api/payments/quote")
+        var quote = mockMvc.perform(get("/api/payments/quote")
                         .param("tierId", tier.getId().toString()).param("quantity", "1"))
+                .andReturn().getResponse();
+        int push = mockMvc.perform(post("/api/payments/stk-push").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\": \"0712345678\", \"tierId\": %d, \"quantity\": 1}".formatted(tier.getId())))
                 .andReturn().getResponse().getStatus();
 
-        assertThat(status).isIn(401, 403);
+        assertThat(quote.getStatus()).isEqualTo(200);
+        assertThat(quote.getContentAsString()).contains("\"total\":1050");
+        assertThat(push).isIn(401, 403);
     }
 
     @Test

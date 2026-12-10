@@ -105,9 +105,11 @@ public class SecurityConfig {
                             .hasAnyAuthority("ROLE_AGENT", "ROLE_ADMIN")
                     .requestMatchers(HttpMethod.POST, "/api/bookings/**").authenticated()
 
-                    // ---------- Payments — authenticated user only ----------
+                    // ---------- Payments ----------
+                    // The quote only shows public tier prices and the platform fee, so the event page can show the
+                    // real total before sign-in. Paying and payment status need a signed-in user.
+                    .requestMatchers(HttpMethod.GET, "/api/payments/quote").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/payments/stk-push").authenticated()
-                    .requestMatchers(HttpMethod.GET, "/api/payments/quote").authenticated()
                     .requestMatchers(HttpMethod.GET, "/api/payments/*/status").authenticated()
                     .requestMatchers("/api/users/**").denyAll()
 
